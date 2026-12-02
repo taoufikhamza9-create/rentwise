@@ -1,0 +1,41 @@
+# RentWise
+
+Projet bootcamp : suivi des baux, loyers et demandes de maintenance.
+Trois rôles : ADMIN (bailleur), MANAGER (gestionnaire), TENANT (locataire).
+Équipe de 2, démo le 8 décembre 2026. Gel des fonctionnalités le soir du J5.
+
+## Structure
+- web/ : Next.js + TypeScript, App Router. Déployé sur Vercel.
+- api/ : Express + TypeScript. Source de vérité. Déployé sur Railway.
+- ai/  : Flask (Python). 3 routes : /ai/severity, /ai/checklist, /ai/status-update. Railway.
+- Base : PostgreSQL sur Neon. Schéma dans api/db/ [schema.prisma ou migrations/*.sql].
+
+## Commandes
+- [npm run dev] dans web/ et api/, [flask --app app run] dans ai/
+- [npm test] dans api/
+- [npm run db:seed] : données fictives uniquement (aucune vraie personne, loi 09-08)
+
+## Règles du projet
+- Must Have uniquement tant que le Must Have n'est pas fini et déployé.
+- Solution la plus simple qui marche et qu'on peut expliquer à l'oral. Pas de nouvelle dépendance sans le dire.
+- Si un choix est discutable : proposer 2 options avec avantages et inconvénients, ne pas trancher.
+- Répondre en français. Code, noms de tables, routes et champs JSON en anglais.
+
+## Règles techniques
+- Chaque route vérifie le rôle ET la propriété de la donnée (middleware requireRole + filtre par propriétaire).
+  Donnée d'un autre locataire ou d'un bien non affecté : 404.
+- Les passages de statut de ticket sont définis dans api/src/tickets/ticketTransitions.ts et nulle part ailleurs.
+- Tout passage de statut écrit une ligne ticket_events. Toute action sur bail ou paiement écrit audit_logs.
+- Le front n'appelle jamais Flask. Seul l'API l'appelle, avec X-Internal-Key.
+- Toute réponse de Flask est validée par un schéma Zod. Erreur, délai > 8 s ou JSON invalide :
+  solution de secours (règles, checklist fixe, gabarit) et source = 'FALLBACK'.
+  Créer un ticket ou changer un statut ne doit jamais échouer à cause de l'IA.
+- L'IA ne reçoit que des données de la base et ne doit pas inventer d'horaire, de montant ou de nom.
+- Gravité finale = max(gravité IA, gravité des règles). Un danger ne descend jamais à LOW.
+- Erreurs API au format { "error": { "code": "...", "message": "..." } }.
+- Secrets uniquement dans les variables d'environnement, jamais dans le code ni dans Git.
+
+## Répartition
+- P1 (blocs A1 + B1) : auth, rôles, cloisonnement, audit, tickets et cycle de vie, loyers, notifications, messages de suivi.
+- P2 (blocs B2 + A2) : service IA Flask, appel API → Flask avec repli, checklists, biens, logements, baux, tableau de bord.
+- Contrat entre P1 et P2 : doc « RentWise, Conception du J1 », figé au J1. Seul P1 modifie le schéma de la base, toujours par PR relue par P2. Merge dans main au moins une fois par jour.

@@ -1,0 +1,48 @@
+# ===== Secrets / environnement =====
+.env
+.env.*
+!.env.example
+
+# ===== Node / Next.js / Express =====
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+.vercel/
+
+# ===== Python / Flask =====
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+instance/
+htmlcov/
+.coverage
+
+# ===== OS / éditeurs =====
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# ===== Logs =====
+logs/
+*.log
