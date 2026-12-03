@@ -4,13 +4,13 @@ Projet en équipe de 2.
 
 ## Structure
 
-| Dossier | Rôle | Stack prévue |
+| Dossier | Rôle | Stack |
 |---------|------|--------------|
 | `web/`  | Front-end | Next.js |
 | `api/`  | API back-end | Express + TypeScript, `pg` |
 | `ai/`   | Service IA | Flask (Python) |
 
-`api/` est en place (voir ci-dessous) ; `web/` et `ai/` ne sont pas encore générés.
+Chaque dossier a ses commandes ci-dessous (ou dans son propre README).
 Ce qui a été fait, tâche par tâche : [docs/journal.md](docs/journal.md).
 
 ## Démarrage
