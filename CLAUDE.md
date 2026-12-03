@@ -8,7 +8,7 @@ Trois rôles : ADMIN (bailleur), MANAGER (gestionnaire), TENANT (locataire).
 - web/ : Next.js + TypeScript, App Router. Déployé sur Vercel.
 - api/ : Express + TypeScript. Source de vérité. Déployé sur Railway.
 - ai/  : Flask (Python). 3 routes : /ai/severity, /ai/checklist, /ai/status-update. Railway.
-- Base : PostgreSQL sur Neon. Schéma dans api/db/ [schema.prisma ou migrations/*.sql].
+- Base : PostgreSQL sur Neon. Schéma dans api/db/migrations/*.sql (SQL écrit à la main, paquet pg, pas d'ORM).
 
 ## Commandes
 - [npm run dev] dans web/ et api/, [flask --app app run] dans ai/
@@ -20,6 +20,22 @@ Trois rôles : ADMIN (bailleur), MANAGER (gestionnaire), TENANT (locataire).
 - Solution la plus simple qui marche et qu'on peut expliquer à l'oral. Pas de nouvelle dépendance sans le dire.
 - Si un choix est discutable : proposer 2 options avec avantages et inconvénients, ne pas trancher.
 - Répondre en français. Code, noms de tables, routes et champs JSON en anglais.
+
+## Décisions techniques (fixées le 3 décembre 2026)
+Tranchées par l'équipe. Ne pas les rediscuter ni proposer d'alternative sans qu'on le demande.
+1. Accès base : paquet `pg` + SQL écrit à la main. Pas de Prisma ni d'autre ORM.
+   Requêtes paramétrées uniquement ($1, $2…), jamais de concaténation de chaînes.
+2. Session : JWT dans l'en-tête `Authorization: Bearer <token>` (front Vercel et API Railway sur deux domaines).
+   Pas de cookie de session. Risque XSS assumé : jamais de dangerouslySetInnerHTML, jeton de courte durée.
+   En prod, on passerait à un cookie httpOnly sur un même domaine.
+3. Statut de loyer : calculé à la lecture, jamais stocké (pas de colonne status, pas de tâche planifiée).
+   OVERDUE = date du jour > due_date + grace_days et amount_paid < amount_due. Calcul dans la vue SQL rent_periods_with_status.
+4. Modèle IA : Groq (API compatible OpenAI), Gemini en plan B. Clé dans GROQ_API_KEY, lue par Flask uniquement.
+   Le repli par règles reste obligatoire quel que soit le modèle.
+5. Portée du gestionnaire : table d'affectation property_managers (gestionnaire ↔ bien).
+   Un MANAGER ne voit que les biens où il est affecté ; le reste renvoie 404.
+6. Messages de suivi : générés par l'IA (ou gabarit de secours) en brouillon (is_published = false),
+   relus et publiés par ADMIN ou MANAGER. Le locataire ne voit que les messages publiés.
 
 ## Règles techniques
 - Chaque route vérifie le rôle ET la propriété de la donnée (middleware requireRole + filtre par propriétaire).
