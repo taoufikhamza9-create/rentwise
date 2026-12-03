@@ -17,6 +17,34 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-03 · Mise en ligne de l'API sur Railway (PR #5) · P1
+
+**Objectif** : `/health` qui répond `ok` en ligne. C'est fait : https://rentwise-production-95d04e93.up.railway.app/health
+renvoie `{"status":"ok","db":"ok"}`.
+
+**Ce qui a été fait**
+- Réglages Railway du service `rentwise` : Root Directory `api`, Config file path `/api/railway.json`,
+  Watch Paths `/api/**`, variables `DATABASE_URL`, `JWT_SECRET`, `FRONT_URL`, `PORT=8080`, domaine public sur le port 8080.
+- `api/src/db.ts` : `dns.setDefaultResultOrder("ipv4first")`. Cette ligne remplace la variable Railway `NODE_OPTIONS`
+  qui a servi à débloquer la mise en ligne.
+
+**Fichiers touchés** : `api/src/db.ts`, `docs/journal.md`.
+
+**Problèmes rencontrés et leur cause (utile à l'oral)**
+1. « Railpack failed to prepare the build » : Root Directory pas réglé, Railway construisait depuis la racine du dépôt (pas de `package.json`).
+2. Réglages sans effet : sur Railway, un changement de Settings ou de Variables reste « en attente » tant qu'on ne clique pas sur **Deploy**.
+3. Crash en boucle « Variable d'environnement manquante : DATABASE_URL » : le `.env` du PC n'est jamais envoyé, il faut saisir les variables dans Railway.
+   C'est voulu : `env.ts` refuse de démarrer sans base, plutôt que de planter plus tard.
+4. « Application failed to respond » : le domaine visait un autre port que celui écouté par l'API. Fixé à 8080 des deux côtés.
+5. `/health` en 503 avec `AggregateError [ETIMEDOUT]` : Node essayait Neon en IPv6, que Railway ne fait pas sortir. Corrigé en forçant IPv4.
+
+**Comment tester** : ouvrir l'URL `/health` ci-dessus. Pour la PR : `npm test` dans `api/` (3/3) et `npm run build`.
+
+**Reste à faire** : après le merge de cette PR, supprimer la variable `NODE_OPTIONS` dans Railway, puis vérifier que `/health` reste à `ok`.
+Mettre l'URL Vercel dans `FRONT_URL` quand le front sera déployé.
+
+---
+
 ## 2026-12-03 · Squelette du service IA Flask (PR #4) · P2
 
 **Objectif** : avoir le service Flask déployé sur Railway, joignable uniquement par l'API,
