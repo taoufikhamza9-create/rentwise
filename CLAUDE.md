@@ -11,8 +11,8 @@ Trois rôles : ADMIN (bailleur), MANAGER (gestionnaire), TENANT (locataire).
 - Base : PostgreSQL sur Neon. Schéma dans api/db/migrations/*.sql (SQL écrit à la main, paquet pg, pas d'ORM).
 
 ## Commandes
-- [npm run dev] dans web/ et api/, [flask --app app run] dans ai/
-- [npm test] dans api/
+- api/ : npm run dev (port 4000), npm run build, npm start, npm test, npm run migrate (applique api/db/migrations/*.sql)
+- [npm run dev] dans web/, [flask --app app run] dans ai/
 - [npm run db:seed] : données fictives uniquement (aucune vraie personne, loi 09-08)
 
 ## Règles du projet
@@ -20,6 +20,9 @@ Trois rôles : ADMIN (bailleur), MANAGER (gestionnaire), TENANT (locataire).
 - Solution la plus simple qui marche et qu'on peut expliquer à l'oral. Pas de nouvelle dépendance sans le dire.
 - Si un choix est discutable : proposer 2 options avec avantages et inconvénients, ne pas trancher.
 - Répondre en français. Code, noms de tables, routes et champs JSON en anglais.
+- Journal : à chaque tâche, ajouter une entrée en haut de docs/journal.md dans la même PR
+  (objectif, ce qui a été fait, fichiers touchés, choix et justification pour l'oral, comment tester, reste à faire).
+- Une migration déjà appliquée ne se modifie jamais : on ajoute un nouveau fichier (002_..., 003_...).
 
 ## Décisions techniques (fixées le 3 décembre 2026)
 Tranchées par l'équipe. Ne pas les rediscuter ni proposer d'alternative sans qu'on le demande.

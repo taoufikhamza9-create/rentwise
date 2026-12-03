@@ -4,20 +4,33 @@ Projet en équipe de 2.
 
 ## Structure
 
-| Dossier | Rôle | Stack prévue |
+| Dossier | Rôle | Stack |
 |---------|------|--------------|
 | `web/`  | Front-end | Next.js |
-| `api/`  | API back-end | Express (Node.js) |
+| `api/`  | API back-end | Express + TypeScript, `pg` |
 | `ai/`   | Service IA | Flask (Python) |
 
-Les trois projets ne sont pas encore générés.
+Chaque dossier a ses commandes ci-dessous (ou dans son propre README).
+Ce qui a été fait, tâche par tâche : [docs/journal.md](docs/journal.md).
 
 ## Démarrage
 
 ```bash
 git clone https://github.com/taoufikhamza9-create/rentwise.git
 cd rentwise
-cp .env.example .env   # puis remplir les valeurs
+cp .env.example .env   # SEULEMENT si tu n'as pas encore de .env (sinon il est écrasé), puis remplir les valeurs
+```
+
+### API (Node 22+)
+
+Sous Windows PowerShell 5.1, taper les commandes une par une (`&&` n'existe pas).
+
+```bash
+cd api
+npm install
+npm run migrate   # crée les tables dans la base de DATABASE_URL
+npm run dev       # http://localhost:4000/health -> {"status":"ok","db":"ok"}
+npm test
 ```
 
 ## Règles de travail
