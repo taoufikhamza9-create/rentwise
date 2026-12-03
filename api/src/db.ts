@@ -1,5 +1,10 @@
+import dns from "node:dns";
 import { Pool } from "pg";
 import { env } from "./env";
+
+// IPv4 d'abord : sur Railway, la connexion IPv6 vers Neon part dans le vide
+// et finit en ETIMEDOUT. Constaté au déploiement du 3 décembre 2026.
+dns.setDefaultResultOrder("ipv4first");
 
 // Un seul pool de connexions pour toute l'API.
 // Neon exige SSL : la DATABASE_URL contient déjà ?sslmode=require.
