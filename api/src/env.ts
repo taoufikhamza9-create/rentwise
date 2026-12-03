@@ -20,6 +20,8 @@ function required(name: string): string {
 export const env = {
   port: Number(process.env.PORT ?? 4000),
   databaseUrl: required("DATABASE_URL"),
+  // Signe les JWT. Sans lui, l'API refuse de démarrer (plutôt qu'accepter n'importe quel jeton).
+  jwtSecret: required("JWT_SECRET"),
   // Plusieurs URL possibles, séparées par des virgules (ex. Vercel + localhost).
   frontUrls: (process.env.FRONT_URL ?? "http://localhost:3000")
     .split(",")
