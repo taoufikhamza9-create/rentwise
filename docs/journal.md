@@ -57,6 +57,9 @@ Neon, avec une route `/health` qui le prouve. P2 doit pouvoir l'appeler depuis V
 
 **Reste à faire** : connexion JWT (J2), middleware `requireRole` + filtre par propriétaire
 (écrit par l'équipe), tables `units`, `leases`, `rent_periods`, `tickets`... dans les migrations suivantes.
+À mettre dans la prochaine migration (`002_...`, décidé le 2026-12-03 après la relecture d'Anas) :
+un index sur `property_managers(user_id)` (toutes les requêtes MANAGER filtrent par ce champ)
+et un `CHECK` sur `audit_logs.entity_type` (LEASE, PAYMENT, USER, PROPERTY).
 
 ---
 
