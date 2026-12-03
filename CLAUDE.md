@@ -26,8 +26,9 @@ Tranchées par l'équipe. Ne pas les rediscuter ni proposer d'alternative sans q
 1. Accès base : paquet `pg` + SQL écrit à la main. Pas de Prisma ni d'autre ORM.
    Requêtes paramétrées uniquement ($1, $2…), jamais de concaténation de chaînes.
 2. Session : JWT dans l'en-tête `Authorization: Bearer <token>` (front Vercel et API Railway sur deux domaines).
-   Pas de cookie de session. Risque XSS assumé : jamais de dangerouslySetInnerHTML, jeton de courte durée.
-   En prod, on passerait à un cookie httpOnly sur un même domaine.
+   Pas de cookie de session. Risque XSS assumé : jamais de dangerouslySetInnerHTML.
+   Un seul jeton de 8 h (une journée de travail), stocké côté front, sans refresh token.
+   En production : jeton de 15 min avec un refresh token en cookie httpOnly.
 3. Statut de loyer : calculé à la lecture, jamais stocké (pas de colonne status, pas de tâche planifiée).
    OVERDUE = date du jour > due_date + grace_days et amount_paid < amount_due. Calcul dans la vue SQL rent_periods_with_status.
 4. Modèle IA : Groq (API compatible OpenAI), Gemini en plan B. Clé dans GROQ_API_KEY, lue par Flask uniquement.
