@@ -26,6 +26,21 @@ def require_internal_key():
     return None
 
 
+@app.errorhandler(404)
+def not_found(_e):
+    return error("NOT_FOUND", "Route not found", 404)
+
+
+@app.errorhandler(405)
+def method_not_allowed(_e):
+    return error("METHOD_NOT_ALLOWED", "Method not allowed", 405)
+
+
+@app.errorhandler(500)
+def internal_error(_e):
+    return error("INTERNAL_ERROR", "Internal error", 500)
+
+
 @app.get("/health")
 def health():
     return jsonify(status="ok")
