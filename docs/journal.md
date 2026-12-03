@@ -17,6 +17,68 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-03 · Squelette du service IA Flask (PR #4) · P2
+
+**Objectif** : avoir le service Flask déployé sur Railway, joignable uniquement par l'API,
+avant d'écrire les routes `/ai/severity`, `/ai/checklist`, `/ai/status-update`.
+
+**Ce qui a été fait**
+- `GET /health` ouvert : `{ "status": "ok" }` (même forme que le `/health` de l'API).
+- Contrôle `X-Internal-Key` sur toutes les routes `/ai/*` (`before_request`) : clé absente ou fausse → 401.
+  Si `INTERNAL_API_KEY` n'est pas configurée, tout est refusé.
+- 404, 405 et 500 au format `{ "error": { "code", "message" } }` au lieu des pages HTML de Flask.
+- `Procfile` : `gunicorn app:app --bind 0.0.0.0:$PORT` pour Railway.
+- Port local lu dans `AI_PORT` (5000 par défaut, comme `.env.example`).
+- `requirements.txt` réencodé en UTF-8 (`pip freeze` sous PowerShell l'avait écrit en UTF-16).
+
+**Fichiers touchés** : `ai/app.py`, `ai/requirements.txt`, `ai/Procfile`, `ai/.gitignore`.
+
+**Choix et justification (pour l'oral)**
+- *Dépendances* : `Flask` et `gunicorn` (serveur de production ; le serveur intégré de Flask n'est fait que pour le développement).
+- *Clé interne plutôt que JWT* : Flask n'est appelé que par l'API, jamais par le front. Le JWT de l'utilisateur n'est pas transmis à Flask.
+- *`hmac.compare_digest`* : comparaison en temps constant, on ne peut pas deviner la clé en mesurant le temps de réponse.
+- *Refus si la clé n'est pas configurée* : un oubli de variable sur Railway ferme le service au lieu de l'ouvrir à tous.
+- *Erreurs en JSON* : la validation Zod côté API reçoit toujours du JSON et bascule proprement sur le repli.
+- *Clés différentes en local et en production* : une fuite de la clé locale n'ouvre pas le service déployé.
+
+**Comment tester**
+- Dans `ai/` : `flask --app app run`, puis http://localhost:5000/health → `{"status":"ok"}`.
+- Une route `/ai/...` sans en-tête `X-Internal-Key` → 401 au format d'erreur du projet.
+- En ligne : `https://<service>.up.railway.app/health` → `{"status":"ok"}`.
+
+**Reste à faire** : les 3 routes IA (appel Groq, réponses JSON strictes) ; côté API, le client
+vers Flask (délai 8 s, Zod, repli `source = 'FALLBACK'`), avec `AI_SERVICE_URL` et
+`INTERNAL_API_KEY` facultatives dans `api/src/env.ts` : sans elles, on passe directement au repli.
+
+---
+
+## 2026-12-03 · Squelette du front Next.js (PR #3) · P2
+
+**Objectif** : avoir le front Next.js + TypeScript (App Router) dans `web/`, prêt à déployer sur Vercel.
+
+**Ce qui a été fait**
+- Projet `web/` généré avec `create-next-app` (TypeScript, App Router, ESLint, dossier `src/`).
+- Restes du modèle retirés : page d'accueil minimale « RentWise », titre RentWise, `lang="fr"`, README court.
+- `next.config.ts` : seul le bloc `turbopack` qui charge Tailwind est gardé
+  (`cacheComponents` et `partialPrefetching` retirés).
+
+**Fichiers touchés** : `web/` (surtout `src/app/layout.tsx`, `src/app/page.tsx`, `next.config.ts`, `README.md`).
+
+**Choix et justification (pour l'oral)**
+- *Dépendances* : `tailwindcss` et `@tailwindcss/turbopack` (styles), police Geist via `next/font/google`.
+- *Pas de `cacheComponents` ni `partialPrefetching`* : non demandés, et nos appels à l'API se font
+  côté client (JWT dans le navigateur), donc ces optimisations serveur n'apportent rien.
+- *Tailwind sans `postcss.config`* : la règle `turbopack` sur `*.css` suffit à le charger.
+
+**Comment tester**
+- Dans `web/` : `npm run dev`, puis http://localhost:3000 affiche « RentWise ».
+- `npm run build` et `npm run lint` passent sans erreur.
+- Vercel : Root Directory = `web`, variable `NEXT_PUBLIC_API_URL`.
+
+**Reste à faire** : pages de connexion et par rôle, appels à l'API avec le JWT.
+
+---
+
 ## 2026-12-03 · Squelette de l'API en ligne (PR #2) · P1
 
 **Objectif** : avoir une API Express + TypeScript déployée sur Railway, reliée à la base
