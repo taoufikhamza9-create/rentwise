@@ -51,7 +51,7 @@ Neon, avec une route `/health` qui le prouve. P2 doit pouvoir l'appeler depuis V
 - *Seulement 4 tables dans 001* : celles du J1-J2. Les autres arrivent dans 002, 003... quand on en a besoin, chacune relue par P2.
 
 **Comment tester**
-- En local : `cp .env.example .env`, remplir `DATABASE_URL`, puis dans `api/` : `npm install`, `npm run migrate`, `npm run dev`, ouvrir http://localhost:4000/health.
+- En local : créer `.env` à la racine (copie de `.env.example`, seulement s'il n'existe pas encore) avec `DATABASE_URL`, puis dans `api/` : `npm install`, `npm run migrate`, `npm run dev`, ouvrir http://localhost:4000/health.
 - `npm test` dans `api/` : 3 tests verts (pas besoin de base).
 - En ligne : `https://<service>.up.railway.app/health` doit répondre `{"status":"ok","db":"ok"}`.
 

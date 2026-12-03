@@ -18,10 +18,12 @@ Ce qui a été fait, tâche par tâche : [docs/journal.md](docs/journal.md).
 ```bash
 git clone https://github.com/taoufikhamza9-create/rentwise.git
 cd rentwise
-cp .env.example .env   # puis remplir les valeurs
+cp .env.example .env   # SEULEMENT si tu n'as pas encore de .env (sinon il est écrasé), puis remplir les valeurs
 ```
 
 ### API (Node 22+)
+
+Sous Windows PowerShell 5.1, taper les commandes une par une (`&&` n'existe pas).
 
 ```bash
 cd api
