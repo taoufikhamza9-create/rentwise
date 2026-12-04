@@ -44,6 +44,16 @@ Tranchées par l'équipe. Ne pas les rediscuter ni proposer d'alternative sans q
 ## Règles techniques
 - Chaque route vérifie le rôle ET la propriété de la donnée (middleware requireRole + filtre par propriétaire).
   Donnée d'un autre locataire ou d'un bien non affecté : 404.
+- Cloisonnement (option B, choisie le 4 décembre 2026) : le filtre est dans le WHERE de chaque requête,
+  pas dans une fonction séparée. ADMIN : properties.owner_id = id de l'appelant. MANAGER : EXISTS dans
+  property_managers. TENANT : via son bail (leases). L'id vient de req.user.id, jamais du corps de la requête.
+  Aucune ligne trouvée = 404. Chaque route a un test « un autre utilisateur reçoit 404 ».
+  Écritures : UPDATE et DELETE gardent le filtre dans leur WHERE ; un INSERT passe par INSERT ... SELECT ... WHERE <filtre>
+  (aucune ligne insérée = 404). Un id de ressource venu du corps (property_id, unit_id, tenant_id) est vérifié comme celui de l'URL.
+  TENANT : voit tous ses baux en lecture (historique des loyers et tickets) ; il ne crée un ticket que sur son bail actif.
+- Un :id d'URL qui n'est pas un UUID valide renvoie 404, jamais 500 (PostgreSQL lève sinon l'erreur 22P02).
+  Contrôle fait par un middleware partagé sur :id (P1), pas répété dans chaque route.
+- Tests de routes : sur une branche Neon séparée (TEST_DATABASE_URL), jamais sur la base de la démo.
 - Les passages de statut de ticket sont définis dans api/src/tickets/ticketTransitions.ts et nulle part ailleurs.
 - Tout passage de statut écrit une ligne ticket_events. Toute action sur bail ou paiement écrit audit_logs.
 - Le front n'appelle jamais Flask. Seul l'API l'appelle, avec X-Internal-Key.
