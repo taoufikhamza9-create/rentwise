@@ -28,6 +28,7 @@ Modèle d'entrée :
 - Les deux points notés pour la 002 dans contexte-qg : index `property_managers(user_id)` et
   CHECK sur `audit_logs.entity_type` (LEASE, PAYMENT, USER, PROPERTY).
 - `scope.ts` : le commentaire « à compléter avec leases » devient « exclusion voulue (choix A) », avec l'explication.
+- Après la relecture d'Anas : vue `leases_with_status` (EXPIRED calculé à la lecture, option A choisie par Rachiid).
 
 **Fichiers touchés** : `api/db/migrations/002_units_leases.sql`, `api/src/auth/scope.ts`, `docs/journal.md`.
 
@@ -41,15 +42,22 @@ Modèle d'entrée :
 - *Le rôle TENANT de `tenant_id` est vérifié par la route* : un CHECK PostgreSQL ne peut pas lire la table users.
 - *TENANT hors de PROPERTY_SCOPE (choix A)* : le locataire voit des baux, pas des biens. S'il manque un cas TENANT
   dans une requête, elle ne renvoie rien (404) : on échoue du côté sûr.
+- *EXPIRED calculé à la lecture (vue `leases_with_status`)* : même logique que le statut des loyers. La colonne
+  garde les décisions humaines (PENDING = créé, pas encore confirmé ; ACTIVE ; TERMINATED) ; un bail ACTIVE dont
+  `end_date` est passée s'affiche EXPIRED sans tâche planifiée. Option B écartée (bouton « Marquer expiré ») :
+  si personne ne clique, la donnée est fausse en démo. Activer un nouveau bail passe l'ancien à EXPIRED dans la même
+  transaction, car l'index unique porte sur la colonne stockée.
 - *Index sur `property_managers(user_id)`* : la clé primaire commence par `property_id`, elle ne sert pas quand
   PROPERTY_SCOPE cherche les biens d'un gestionnaire.
 
 **Comment tester** : dans `api/`, `npm run migrate` affiche « appliquée : 002_units_leases.sql », puis « déjà appliquée »
 si on relance. Vérifié le 4 décembre sur un PostgreSQL 16 local (pas Neon) : doublon de libellé, 2e bail ACTIVE,
 `end_date` avant `start_date`, `due_day` = 31, loyer à 0, `entity_type` = 'FOO' et suppression d'un logement qui a
-des baux sont refusés ; un 2e bail PENDING sur le même logement passe ; `npm run build` OK.
+des baux sont refusés ; un 2e bail PENDING sur le même logement passe ; la vue affiche EXPIRED pour un bail ACTIVE
+fini en 2025, ACTIVE pour un bail en cours ; ancien bail passé à EXPIRED puis nouveau bail ACTIVE dans une transaction : OK ;
+`npm run build` OK.
 
-**Reste à faire** : routes units/leases (Anas, J3) ; `rent_periods`, `payments` et la vue `rent_periods_with_status`
+**Reste à faire** : routes units/leases (Anas, J3) qui lisent `leases_with_status`, activation en transaction + audit_logs ; `rent_periods`, `payments` et la vue `rent_periods_with_status`
 dans une migration 003 (P1) ; données de démo pour logements et baux dans `db:seed`.
 
 ---

@@ -33,6 +33,22 @@ CREATE TABLE leases (
 -- Un seul bail ACTIVE par logement ; les anciens baux (EXPIRED, TERMINATED) restent pour l'historique.
 CREATE UNIQUE INDEX one_active_lease_per_unit ON leases (unit_id) WHERE status = 'ACTIVE';
 
+-- Statut du bail lu par les routes (option A, Rachiid le 4 décembre 2026, après la relecture d'Anas) :
+-- la colonne status garde les décisions humaines (PENDING = créé, pas encore confirmé ; ACTIVE ; TERMINATED).
+-- EXPIRED se calcule à la lecture, comme le statut des loyers : pas de tâche planifiée, écrans toujours justes.
+-- Les routes lisent leases_with_status ; « bail actif » (création de ticket) = status = 'ACTIVE' dans cette vue.
+-- Activer un nouveau bail passe l'ancien à EXPIRED dans la même transaction (one_active_lease_per_unit
+-- porte sur la colonne stockée), avec une ligne audit_logs.
+CREATE VIEW leases_with_status AS
+SELECT
+  l.id, l.unit_id, l.tenant_id, l.start_date, l.end_date,
+  CASE
+    WHEN l.status = 'ACTIVE' AND l.end_date < CURRENT_DATE THEN 'EXPIRED'
+    ELSE l.status
+  END::lease_status AS status,
+  l.monthly_rent, l.due_day, l.grace_days, l.notes, l.created_at
+FROM leases l;
+
 -- Index pour les lectures fréquentes :
 -- TENANT lit ses baux par l.tenant_id = $1 (choix A : il n'est pas dans PROPERTY_SCOPE),
 -- et la liste des baux d'un logement filtre par unit_id.
