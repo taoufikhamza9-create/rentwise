@@ -23,6 +23,7 @@ Modèle d'entrée :
 
 **Ce qui a été fait**
 - Ajout de la règle « option B » dans CLAUDE.md, section Règles techniques.
+- Ajout d'une règle : un `:id` qui n'est pas un UUID valide renvoie 404, jamais 500.
 
 **Fichiers touchés** : `CLAUDE.md`, `docs/journal.md`.
 

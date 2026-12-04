@@ -48,6 +48,7 @@ Tranchées par l'équipe. Ne pas les rediscuter ni proposer d'alternative sans q
   pas dans une fonction séparée. ADMIN : properties.owner_id = id de l'appelant. MANAGER : EXISTS dans
   property_managers. TENANT : via son bail (leases). L'id vient de req.user.id, jamais du corps de la requête.
   Aucune ligne trouvée = 404. Chaque route a un test « un autre utilisateur reçoit 404 ».
+- Un :id d'URL qui n'est pas un UUID valide renvoie 404, jamais 500 (PostgreSQL lève sinon l'erreur 22P02).
 - Les passages de statut de ticket sont définis dans api/src/tickets/ticketTransitions.ts et nulle part ailleurs.
 - Tout passage de statut écrit une ligne ticket_events. Toute action sur bail ou paiement écrit audit_logs.
 - Le front n'appelle jamais Flask. Seul l'API l'appelle, avec X-Internal-Key.
