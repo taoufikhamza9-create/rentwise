@@ -15,8 +15,14 @@ export const PROPERTY_SCOPE = `(
     SELECT 1 FROM property_managers pm
     WHERE pm.property_id = p.id AND pm.user_id = $1
   ))
-  OR ($2 = 'TENANT' AND FALSE) -- à compléter avec leases
+  OR ($2 = 'TENANT' AND FALSE) -- voulu (choix A, 4 décembre 2026), voir ci-dessous
 )`;
+
+// TENANT est volontairement exclu de PROPERTY_SCOPE (choix A, PR #10) : il ne voit pas
+// des biens, il voit ses baux. Ses lectures passent par leases avec l.tenant_id = $1
+// (tous ses baux, historique compris) ; il ne crée un ticket que sur son bail ACTIVE.
+// Si une requête sur les biens oublie le cas TENANT, elle ne renvoie rien : on échoue
+// du côté sûr (404), jamais une fuite.
 
 // Les deux premiers paramètres de toute requête qui utilise PROPERTY_SCOPE.
 // L'id vient du jeton (req.user), jamais du corps ni de l'URL de la requête.
