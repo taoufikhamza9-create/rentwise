@@ -44,6 +44,10 @@ Tranchées par l'équipe. Ne pas les rediscuter ni proposer d'alternative sans q
 ## Règles techniques
 - Chaque route vérifie le rôle ET la propriété de la donnée (middleware requireRole + filtre par propriétaire).
   Donnée d'un autre locataire ou d'un bien non affecté : 404.
+- Cloisonnement (option B, choisie le 4 décembre 2026) : le filtre est dans le WHERE de chaque requête,
+  pas dans une fonction séparée. ADMIN : properties.owner_id = id de l'appelant. MANAGER : EXISTS dans
+  property_managers. TENANT : via son bail (leases). L'id vient de req.user.id, jamais du corps de la requête.
+  Aucune ligne trouvée = 404. Chaque route a un test « un autre utilisateur reçoit 404 ».
 - Les passages de statut de ticket sont définis dans api/src/tickets/ticketTransitions.ts et nulle part ailleurs.
 - Tout passage de statut écrit une ligne ticket_events. Toute action sur bail ou paiement écrit audit_logs.
 - Le front n'appelle jamais Flask. Seul l'API l'appelle, avec X-Internal-Key.

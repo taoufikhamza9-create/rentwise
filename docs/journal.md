@@ -17,6 +17,30 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-04 · Règle de cloisonnement dans CLAUDE.md (PR #8) · P1
+
+**Objectif** : fixer comment chaque requête vérifie que la donnée appartient à l'appelant, avant d'écrire les routes biens, baux et tickets.
+
+**Ce qui a été fait**
+- Ajout de la règle « option B » dans CLAUDE.md, section Règles techniques.
+
+**Fichiers touchés** : `CLAUDE.md`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Deux options étudiées* : A, une fonction `canAccessProperty(user, propertyId)` appelée au début des routes sur un bien ;
+  B, le filtre directement dans le `WHERE` de chaque requête.
+- *B retenue* : la plupart de nos écrans sont des listes (mes tickets, les loyers de mes biens), qui doivent filtrer dans
+  leur `WHERE` de toute façon. Avec A, la règle aurait été écrite deux fois, et le locataire (accès via son bail) n'aurait pas été couvert.
+- *Risque de B* (un oubli dans une requête) : couvert par un test « un autre utilisateur reçoit 404 » sur chaque route.
+- *404 et pas 403* : un 403 avouerait que la donnée existe.
+- *En production* : on ajouterait le Row Level Security de PostgreSQL, qui applique le filtre dans la base elle-même.
+
+**Comment tester** : rien à exécuter, c'est une règle. Elle sera vérifiée par les tests 404 de chaque route.
+
+**Reste à faire** : `requireRole` (P1), puis les tests 404 sur chaque nouvelle route.
+
+---
+
 ## 2026-12-04 · Routes IA de Flask au format du contrat, en 503 en attendant le modèle (PR #7) · P2
 
 **Objectif** : les 3 routes `/ai/severity`, `/ai/checklist`, `/ai/status-update` existent, avec l'entrée du contrat du J1,
