@@ -17,6 +17,32 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-04 · Middleware requireRole (PR #9) · P1
+
+**Objectif** : limiter une route à certains rôles (ADMIN, MANAGER, TENANT), après requireAuth.
+
+**Ce qui a été fait**
+- `requireRole(...roles)` : renvoie un middleware qui laisse passer seulement les rôles donnés.
+- 5 tests : sans jeton → 401, TENANT → 403 FORBIDDEN, ADMIN → 200, MANAGER → 200,
+  requireAuth oublié → 401.
+
+**Fichiers touchés** : `api/src/auth/requireRole.ts`, `api/test/requireRole.test.ts`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Fabrique de middleware* : requireRole reçoit les rôles et renvoie (req, res, next), qui s'en souvient (closure).
+  Une seule fonction sert pour toutes les routes : requireRole("ADMIN"), requireRole("ADMIN", "MANAGER")...
+- *403 et pas 404* : le rôle n'a pas droit à la route, ce qui ne révèle aucune donnée.
+  Le 404 est réservé à une donnée précise qui n'appartient pas à l'appelant (filtre dans le WHERE).
+- *En cas de doute, on refuse* : sans req.user (requireAuth oublié) → 401 ; sans aucun rôle → tout le monde est refusé.
+- *Ne vérifie pas la propriété de la donnée* : c'est le rôle du filtre par propriétaire dans chaque requête.
+
+**Comment tester** : `npm test` dans `api/` (5 tests requireRole OK).
+Utilisation : `router.get("/api/...", requireAuth, requireRole("ADMIN", "MANAGER"), handler)`.
+
+**Reste à faire** : brancher requireRole sur les vraies routes ; scopeParams pour le filtre par propriétaire.
+
+---
+
 ## 2026-12-04 · Routes IA de Flask au format du contrat, en 503 en attendant le modèle (PR #7) · P2
 
 **Objectif** : les 3 routes `/ai/severity`, `/ai/checklist`, `/ai/status-update` existent, avec l'entrée du contrat du J1,
