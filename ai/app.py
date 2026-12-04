@@ -3,9 +3,12 @@ import os
 
 from flask import Flask, jsonify, request
 
-import rules
-
 app = Flask(__name__)
+
+# Allowed values, from the day-1 contract (same as the API and the database).
+CATEGORIES = ["PLUMBING", "ELECTRICAL", "HVAC", "APPLIANCE", "LOCK_ACCESS", "STRUCTURAL", "GENERAL"]
+SEVERITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"]
+STATUSES = ["OPEN", "TROUBLESHOOTING", "SCHEDULED", "IN_PROGRESS", "RESOLVED", "CLOSED", "CANCELLED"]
 
 
 def error(code, message, status):
@@ -20,7 +23,7 @@ def read_body(required, optional=(), enums=None):
     """Return the JSON body as a dict of strings, or raise ValidationError.
 
     required: non-empty strings; optional: strings or absent/null;
-    enums: {field: allowed values}.
+    enums: {field: allowed values} (an absent optional field is not checked).
     """
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
@@ -39,7 +42,7 @@ def read_body(required, optional=(), enums=None):
         body[field] = value.strip() if value else None
 
     for field, allowed in (enums or {}).items():
-        if body[field] not in allowed:
+        if body[field] is not None and body[field] not in allowed:
             raise ValidationError(f"Field '{field}' must be one of {', '.join(allowed)}")
     return body
 
@@ -85,40 +88,41 @@ def health():
     return jsonify(status="ok")
 
 
-# The 3 AI routes. Today they answer with rules only (source = "RULES");
-# the LLM comes on day 4. The API validates every answer with Zod.
+# The 3 AI routes. Flask only calls the model; the fallback rules live in the API.
+# Until the model is connected (day 4), each route validates its input and then
+# answers 503 AI_UNAVAILABLE, so the API switches to its fallback.
+
+def ai_unavailable():
+    return error("AI_UNAVAILABLE", "AI model is not connected yet", 503)
+
 
 @app.post("/ai/severity")
 def severity():
-    body = read_body(
+    read_body(
         required=["title", "description", "category"],
         optional=["location"],
-        enums={"category": rules.CATEGORIES},
+        enums={"category": CATEGORIES},
     )
-    result = rules.severity_from_rules(body["title"], body["description"], body["category"], body["location"])
-    return jsonify(**result, source="RULES")
+    return ai_unavailable()
 
 
 @app.post("/ai/checklist")
 def checklist():
-    body = read_body(
+    read_body(
         required=["title", "description", "category", "severity"],
-        enums={"category": rules.CATEGORIES, "severity": rules.SEVERITIES},
+        enums={"category": CATEGORIES, "severity": SEVERITIES},
     )
-    return jsonify(**rules.checklist_for(body["category"], body["severity"]), source="RULES")
+    return ai_unavailable()
 
 
 @app.post("/ai/status-update")
 def status_update():
-    body = read_body(
-        required=["ticket_ref", "status"],
-        optional=["scheduled_window", "technician_name", "note"],
-        enums={"status": rules.STATUSES},
+    read_body(
+        required=["reference", "title", "to_status"],
+        optional=["from_status", "technician_name", "scheduled_for", "note"],
+        enums={"from_status": STATUSES, "to_status": STATUSES},
     )
-    result = rules.status_update_message(
-        body["ticket_ref"], body["status"], body["scheduled_window"], body["technician_name"], body["note"]
-    )
-    return jsonify(**result, source="RULES")
+    return ai_unavailable()
 
 
 if __name__ == "__main__":

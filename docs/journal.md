@@ -17,50 +17,42 @@ Modèle d'entrée :
 
 ---
 
-## 2026-12-04 · Service Flask sans IA : règles, JSON du contrat, pytest (PR #7) · P2
+## 2026-12-04 · Routes IA de Flask au format du contrat, en 503 en attendant le modèle (PR #7) · P2
 
-**Objectif** : les 3 routes `/ai/severity`, `/ai/checklist`, `/ai/status-update` répondent un JSON valide,
-uniquement avec des règles (pas encore de LLM), testées avec pytest.
+**Objectif** : les 3 routes `/ai/severity`, `/ai/checklist`, `/ai/status-update` existent, avec l'entrée du contrat du J1,
+testées avec pytest, en attendant le branchement du modèle (J4).
 
 **Ce qui a été fait**
-- `ai/rules.py` : fonctions pures, sans Flask.
-  - Gravité par mots-clés (français et anglais, sans tenir compte des majuscules ni des accents) : le niveau le plus haut trouvé l'emporte.
-    Sans mot-clé, valeur par défaut de la catégorie (ELECTRICAL → MEDIUM, sinon LOW).
-  - Checklist fixe par catégorie et avertissements de sécurité toujours présents. Si URGENT : uniquement des gestes de protection, aucune vérification à faire soi-même.
-  - Messages de suivi à trous, un par statut.
-- `ai/app.py` : les 3 routes en POST, vérification du corps (champs obligatoires, types, valeurs permises) → 400 `VALIDATION_ERROR`.
-- Chaque réponse porte `source: "RULES"` (au J4 : `"LLM"`).
-- `ai/tests/test_app.py` : 63 tests (clé interne, format exact de chaque réponse, dangers → URGENT, exemples du cahier des charges, entrées invalides).
+- Les 3 routes en POST vérifient le corps (champs obligatoires, types, valeurs permises) → 400 `VALIDATION_ERROR`.
+- Entrée `/ai/status-update` alignée sur le contrat : `reference`, `title`, `from_status`, `to_status`,
+  `technician_name`, `scheduled_for`, `note` (au lieu de `ticket_ref`, `status`, `scheduled_window`).
+- Tant que le modèle n'est pas branché, une entrée valide reçoit 503 `AI_UNAVAILABLE` : l'API bascule sur son repli.
+- Premier essai (règles dans Flask, `ai/rules.py`) retiré après la relecture de P1 : la logique et les textes
+  sont repris en TypeScript côté API (prochaine PR). Ils restent dans l'historique Git (commit `0c0f7a0`).
+- 26 tests pytest : clé interne, validation, 503, erreurs JSON (404, 405).
 
-**Format des réponses** (enums en anglais, majuscules)
-- `/ai/severity` : `{ title, description, category, location? }` → `{ severity, rationale, risk_signals, source }`
-- `/ai/checklist` : `{ title, description, category, severity }` → `{ steps, safety_warnings, source }`
-- `/ai/status-update` : `{ ticket_ref, status, scheduled_window?, technician_name?, note? }` → `{ message, source }`
-- Catégories : PLUMBING, ELECTRICAL, HVAC, APPLIANCE, LOCK_ACCESS, STRUCTURAL, GENERAL.
-- Gravités : LOW, MEDIUM, HIGH, URGENT.
-- Statuts : OPEN, TROUBLESHOOTING, SCHEDULED, IN_PROGRESS, RESOLVED, CLOSED, CANCELLED.
-
-**Fichiers touchés** : `ai/rules.py`, `ai/app.py`, `ai/tests/test_app.py`, `ai/pytest.ini`, `ai/requirements-dev.txt`.
+**Fichiers touchés** : `ai/app.py`, `ai/tests/test_app.py`, `ai/pytest.ini`, `ai/requirements-dev.txt`.
 
 **Choix et justification (pour l'oral)**
-- *Règles avant le LLM* : elles servent de repli et, au J4, de plancher : gravité finale = max(LLM, règles).
-  Un danger détecté par mot-clé ne peut donc jamais redescendre à LOW, même si le LLM se trompe.
-- *Le texte l'emporte sur la catégorie* : « fil dénudé » donne URGENT même si le locataire a choisi GENERAL.
-- *Mots-clés précis plutôt que larges* : « lent » a été retiré, car il se trouve aussi dans « silent » ou « excellent » ; « pas d'eau » aussi, car il se trouve dans « pas d'eau chaude ».
-- *Rien d'inventé dans les messages* : le créneau et le nom de l'intervenant n'apparaissent que si l'API les envoie ;
-  sinon « Nous vous informerons du créneau dès qu'il sera fixé ». Un test le vérifie.
-- *Checklist URGENT sans bricolage* : on ne propose pas de vérifier un disjoncteur quand ça fait des étincelles.
+- *Règles de repli dans l'API, pas dans Flask (option B, doc du J1)* : si Flask est en panne, des règles qui vivent
+  dans Flask ne servent à rien. Flask ne fait que l'appel au modèle ; l'API garde les règles et le calcul
+  gravité finale = max(gravité IA, gravité des règles).
+- *Flask ne met pas de `source`* : c'est l'API qui la pose (réponse de l'IA, ou `FALLBACK` en cas de repli).
+- *503 en attendant le modèle* : l'API peut déjà être branchée sur Flask, et on teste au passage le cas « IA en panne ».
 - *Validation à la main, sans bibliothèque* : une petite fonction `read_body` suffit pour 3 routes.
 - *Dépendance* : `pytest` en développement seulement (`requirements-dev.txt`), rien de nouveau en production.
 
 **Comment tester**
-- Dans `ai/` : `pip install -r requirements-dev.txt`, puis `python -m pytest -q` → 63 tests verts.
-- `flask --app app run`, puis en PowerShell :
-  `Invoke-RestMethod -Method Post -Uri http://localhost:5000/ai/severity -Headers @{ "X-Internal-Key" = "VOTRE_CLE" } -ContentType "application/json" -Body '{"title":"Radiateur","description":"Le radiateur ne chauffe pas","category":"HVAC"}'`
-  → `severity: HIGH`. Sans l'en-tête → 401.
+- Dans `ai/` : `pip install -r requirements-dev.txt`, puis `python -m pytest -q` → 26 tests verts.
+- `flask --app app run` (avec `INTERNAL_API_KEY` dans le terminal), puis POST `/ai/severity` avec l'en-tête
+  `X-Internal-Key` et un corps valide → 503 `AI_UNAVAILABLE` ; catégorie inconnue → 400 ; sans clé → 401.
 
-**Reste à faire** : J4 : LLM (Groq) dans Flask avec gravité = max(LLM, règles) ; côté API, le client vers Flask
-(délai de 8 s, Zod, repli `FALLBACK`). P1 : utiliser les mêmes valeurs de catégories, gravités et statuts dans la migration des tickets.
+**Reste à faire**
+- Prochaine PR (P2) : règles de repli en TypeScript dans l'API (mots-clés de gravité, `fallback/checklists.json`,
+  `fallback/templates.ts`, max(IA, règles)), avec les corrections de la relecture : codes `risk_signals`,
+  « fuite », « fuit », « bouché », « pas d'eau chaude » → HIGH, gravité par défaut MEDIUM (LOW seulement pour GENERAL).
+- J4 : appel à Groq dans Flask, sortie au format du contrat (`risk_signals` 0 à 5 codes, `safety_warning`,
+  `steps: [{ order, text }]`, `title` + `message`), vérifiée par Zod côté API.
 
 ---
 
