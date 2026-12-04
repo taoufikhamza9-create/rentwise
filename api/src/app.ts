@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import { env } from "./env";
 import { healthRouter } from "./routes/health";
+import { authRouter } from "./routes/auth";
 
 export const app = express();
 
@@ -11,7 +12,7 @@ app.use(cors({ origin: env.frontUrls }));
 app.use(express.json());
 
 app.use(healthRouter);
-// Les routes /api/... viendront ici (auth au J2).
+app.use(authRouter);
 
 // Route inconnue : 404 au format d'erreur du projet.
 app.use((_req, res) => {

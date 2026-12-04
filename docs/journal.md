@@ -17,6 +17,58 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-03 · Connexion par JWT (PR #6) · P1
+
+**Objectif** : se connecter avec un e-mail et un mot de passe, recevoir un jeton, et que l'API sache
+qui appelle (`req.user`) sur les routes protégées.
+
+**Ce qui a été fait**
+- `POST /api/auth/login` `{ email, password }` → `{ token, user }`. Mot de passe vérifié avec bcrypt,
+  jeton JWT signé HS256, valable 8 h, sans refresh token (décision 2).
+- Middleware `requireAuth` : lit `Authorization: Bearer <jeton>`, vérifie signature et expiration,
+  remplit `req.user = { id, role }`. Sinon 401 `UNAUTHENTICATED`.
+- `GET /api/auth/me` : profil de l'utilisateur connecté (relu en base).
+- `npm run db:seed` : un compte fictif par rôle (`admin@example.com`, `manager@example.com`, `tenant@example.com`),
+  mot de passe lu dans `SEED_PASSWORD`. Relançable sans doublon.
+- `JWT_SECRET` devient obligatoire au démarrage (déjà présent dans Railway).
+- 5 tests (`test/auth.test.ts`) sans vraie base : `pool.query` est remplacé par un faux.
+- Nouvelles dépendances (annoncées) : `bcryptjs`, `jsonwebtoken`, et `@types/jsonwebtoken` en dev.
+
+**Fichiers touchés** : `api/src/auth/jwt.ts`, `api/src/auth/requireAuth.ts`, `api/src/routes/auth.ts`,
+`api/src/seed.ts`, `api/src/app.ts`, `api/src/env.ts`, `api/package.json`, `api/test/auth.test.ts`,
+`api/test/setup.ts`, `.env.example`, `README.md`.
+
+**Choix et justification (pour l'oral)**
+- *JWT de 8 h sans refresh* : « Jeton de 8 h, la durée d'une journée de travail, stocké côté front.
+  En production, on passerait à un jeton de 15 min avec un refresh token en cookie httpOnly. »
+- *bcrypt* : le mot de passe n'est jamais stocké, seulement son hash salé et volontairement lent (coût 10),
+  ce qui rend une attaque par force brute coûteuse si la base fuit. `bcryptjs` est en pur JavaScript :
+  rien à compiler, ça s'installe pareil sous Windows et sur Railway.
+- *Même erreur 401 pour e-mail inconnu, mauvais mot de passe et compte désactivé*, et un bcrypt fait même
+  quand l'e-mail n'existe pas : on ne révèle pas quels e-mails ont un compte.
+- *Le jeton ne contient que l'id (`sub`) et le rôle*, jamais d'e-mail ni de donnée perso : un JWT se lit sans clé
+  (il est signé, pas chiffré).
+- *HS256 imposé à la vérification* : un jeton signé avec un autre algorithme est refusé.
+- *Pas d'inscription publique* : les comptes sont créés par le seed (puis par l'ADMIN). Un locataire ne
+  s'inscrit pas seul, il est rattaché à un bail.
+- *Pas de route logout* : rien à effacer côté serveur, le front oublie le jeton.
+- *`requireAuth` s'arrête à « qui es-tu »* : le contrôle du rôle et de la propriété (`requireRole`, filtre par bien)
+  vient après, écrit par Rachiid.
+- *Mot de passe du seed dans une variable* : le dépôt est public, aucun mot de passe dans le code.
+
+**Comment tester**
+1. Dans `api/` : `npm test` (8/8) et `npm run build`.
+2. Mettre `SEED_PASSWORD=...` dans `.env`, puis `npm run db:seed`, puis `npm run dev`.
+3. PowerShell :
+   `$r = Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/auth/login -ContentType "application/json" -Body '{"email":"admin@example.com","password":"VOTRE_SEED_PASSWORD"}'`
+   puis `Invoke-RestMethod -Uri http://localhost:4000/api/auth/me -Headers @{ Authorization = "Bearer $($r.token)" }`
+   → le profil ADMIN. Sans l'en-tête → erreur 401.
+
+**Reste à faire** : `requireRole` + filtres par propriétaire (Rachiid), page de connexion côté front,
+création de comptes par l'ADMIN, seed des biens et baux quand leurs tables existeront.
+
+---
+
 ## 2026-12-03 · Mise en ligne de l'API sur Railway (PR #5) · P1
 
 **Objectif** : `/health` qui répond `ok` en ligne. C'est fait : https://rentwise-production-95d04e93.up.railway.app/health

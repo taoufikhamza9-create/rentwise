@@ -29,6 +29,7 @@ Sous Windows PowerShell 5.1, taper les commandes une par une (`&&` n'existe pas)
 cd api
 npm install
 npm run migrate   # crée les tables dans la base de DATABASE_URL
+npm run db:seed   # comptes de démo admin@, manager@, tenant@example.com (mot de passe : SEED_PASSWORD)
 npm run dev       # http://localhost:4000/health -> {"status":"ok","db":"ok"}
 npm test
 ```
