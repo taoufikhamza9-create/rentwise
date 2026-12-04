@@ -5,9 +5,51 @@ from flask import Flask, jsonify, request
 
 app = Flask(__name__)
 
+# Allowed values, from the day-1 contract (same as the API and the database).
+CATEGORIES = ["PLUMBING", "ELECTRICAL", "HVAC", "APPLIANCE", "LOCK_ACCESS", "STRUCTURAL", "GENERAL"]
+SEVERITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"]
+STATUSES = ["OPEN", "TROUBLESHOOTING", "SCHEDULED", "IN_PROGRESS", "RESOLVED", "CLOSED", "CANCELLED"]
+
 
 def error(code, message, status):
     return jsonify(error={"code": code, "message": message}), status
+
+
+class ValidationError(Exception):
+    pass
+
+
+def read_body(required, optional=(), enums=None):
+    """Return the JSON body as a dict of strings, or raise ValidationError.
+
+    required: non-empty strings; optional: strings or absent/null;
+    enums: {field: allowed values} (an absent optional field is not checked).
+    """
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise ValidationError("Body must be a JSON object")
+
+    body = {}
+    for field in required:
+        value = data.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValidationError(f"Field '{field}' is required (non-empty string)")
+        body[field] = value.strip()
+    for field in optional:
+        value = data.get(field)
+        if value is not None and not isinstance(value, str):
+            raise ValidationError(f"Field '{field}' must be a string")
+        body[field] = value.strip() if value else None
+
+    for field, allowed in (enums or {}).items():
+        if body[field] is not None and body[field] not in allowed:
+            raise ValidationError(f"Field '{field}' must be one of {', '.join(allowed)}")
+    return body
+
+
+@app.errorhandler(ValidationError)
+def validation_error(e):
+    return error("VALIDATION_ERROR", str(e), 400)
 
 
 @app.before_request
@@ -44,6 +86,43 @@ def internal_error(_e):
 @app.get("/health")
 def health():
     return jsonify(status="ok")
+
+
+# The 3 AI routes. Flask only calls the model; the fallback rules live in the API.
+# Until the model is connected (day 4), each route validates its input and then
+# answers 503 AI_UNAVAILABLE, so the API switches to its fallback.
+
+def ai_unavailable():
+    return error("AI_UNAVAILABLE", "AI model is not connected yet", 503)
+
+
+@app.post("/ai/severity")
+def severity():
+    read_body(
+        required=["title", "description", "category"],
+        optional=["location"],
+        enums={"category": CATEGORIES},
+    )
+    return ai_unavailable()
+
+
+@app.post("/ai/checklist")
+def checklist():
+    read_body(
+        required=["title", "description", "category", "severity"],
+        enums={"category": CATEGORIES, "severity": SEVERITIES},
+    )
+    return ai_unavailable()
+
+
+@app.post("/ai/status-update")
+def status_update():
+    read_body(
+        required=["reference", "title", "to_status"],
+        optional=["from_status", "technician_name", "scheduled_for", "note"],
+        enums={"from_status": STATUSES, "to_status": STATUSES},
+    )
+    return ai_unavailable()
 
 
 if __name__ == "__main__":

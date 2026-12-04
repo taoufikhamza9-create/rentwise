@@ -17,6 +17,45 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-04 · Routes IA de Flask au format du contrat, en 503 en attendant le modèle (PR #7) · P2
+
+**Objectif** : les 3 routes `/ai/severity`, `/ai/checklist`, `/ai/status-update` existent, avec l'entrée du contrat du J1,
+testées avec pytest, en attendant le branchement du modèle (J4).
+
+**Ce qui a été fait**
+- Les 3 routes en POST vérifient le corps (champs obligatoires, types, valeurs permises) → 400 `VALIDATION_ERROR`.
+- Entrée `/ai/status-update` alignée sur le contrat : `reference`, `title`, `from_status`, `to_status`,
+  `technician_name`, `scheduled_for`, `note` (au lieu de `ticket_ref`, `status`, `scheduled_window`).
+- Tant que le modèle n'est pas branché, une entrée valide reçoit 503 `AI_UNAVAILABLE` : l'API bascule sur son repli.
+- Premier essai (règles dans Flask, `ai/rules.py`) retiré après la relecture de P1 : la logique et les textes
+  sont repris en TypeScript côté API (prochaine PR). Ils restent dans l'historique Git (commit `0c0f7a0`).
+- 26 tests pytest : clé interne, validation, 503, erreurs JSON (404, 405).
+
+**Fichiers touchés** : `ai/app.py`, `ai/tests/test_app.py`, `ai/pytest.ini`, `ai/requirements-dev.txt`.
+
+**Choix et justification (pour l'oral)**
+- *Règles de repli dans l'API, pas dans Flask (option B, doc du J1)* : si Flask est en panne, des règles qui vivent
+  dans Flask ne servent à rien. Flask ne fait que l'appel au modèle ; l'API garde les règles et le calcul
+  gravité finale = max(gravité IA, gravité des règles).
+- *Flask ne met pas de `source`* : c'est l'API qui la pose (réponse de l'IA, ou `FALLBACK` en cas de repli).
+- *503 en attendant le modèle* : l'API peut déjà être branchée sur Flask, et on teste au passage le cas « IA en panne ».
+- *Validation à la main, sans bibliothèque* : une petite fonction `read_body` suffit pour 3 routes.
+- *Dépendance* : `pytest` en développement seulement (`requirements-dev.txt`), rien de nouveau en production.
+
+**Comment tester**
+- Dans `ai/` : `pip install -r requirements-dev.txt`, puis `python -m pytest -q` → 26 tests verts.
+- `flask --app app run` (avec `INTERNAL_API_KEY` dans le terminal), puis POST `/ai/severity` avec l'en-tête
+  `X-Internal-Key` et un corps valide → 503 `AI_UNAVAILABLE` ; catégorie inconnue → 400 ; sans clé → 401.
+
+**Reste à faire**
+- Prochaine PR (P2) : règles de repli en TypeScript dans l'API (mots-clés de gravité, `fallback/checklists.json`,
+  `fallback/templates.ts`, max(IA, règles)), avec les corrections de la relecture : codes `risk_signals`,
+  « fuite », « fuit », « bouché », « pas d'eau chaude » → HIGH, gravité par défaut MEDIUM (LOW seulement pour GENERAL).
+- J4 : appel à Groq dans Flask, sortie au format du contrat (`risk_signals` 0 à 5 codes, `safety_warning`,
+  `steps: [{ order, text }]`, `title` + `message`), vérifiée par Zod côté API.
+
+---
+
 ## 2026-12-03 · Connexion par JWT (PR #6) · P1
 
 **Objectif** : se connecter avec un e-mail et un mot de passe, recevoir un jeton, et que l'API sache
