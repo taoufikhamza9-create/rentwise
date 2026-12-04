@@ -17,6 +17,38 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-04 · Filtre par propriétaire : PROPERTY_SCOPE et scopeParams (PR #10) · P1
+
+**Objectif** : écrire une seule fois la condition qui limite une requête aux biens de l'appelant (option B de la PR #8).
+
+**Ce qui a été fait**
+- `PROPERTY_SCOPE` : morceau de WHERE sur l'alias `p` (properties), avec `$1` = id de l'appelant et `$2` = son rôle.
+  ADMIN : `p.owner_id = $1`. MANAGER : `EXISTS` dans `property_managers`. TENANT : `FALSE` pour l'instant.
+- `scopeParams(user)` : renvoie `[user.id, user.role]`, à mettre en tête des paramètres.
+- Convention ajoutée à CLAUDE.md : alias `p`, `scopeParams` en premier, paramètres de la route à partir de `$3`.
+
+**Fichiers touchés** : `api/src/auth/scope.ts`, `CLAUDE.md`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Une seule condition pour tous les rôles* : le rôle est un paramètre (`$2`), donc la règle est écrite une fois et
+  réutilisée par toutes les requêtes sur les biens, listes comme éléments seuls.
+- *Pas d'injection SQL* : « `${PROPERTY_SCOPE}` insère une constante écrite dans le code, jamais une donnée de
+  l'utilisateur. Toutes les valeurs (id, rôle, id du bien) passent par $1, $2, $3, que PostgreSQL traite comme des
+  valeurs et jamais comme du SQL. »
+- *L'id vient du jeton* (`req.user`), jamais du corps ni de l'URL : personne ne peut se faire passer pour un autre.
+- *404 et pas 403* : un bien qui n'est pas à l'appelant n'est simplement pas trouvé.
+- *Pas de conversion de type* : PostgreSQL déduit que `$1` est un uuid et `$2` du texte d'après ce à quoi ils sont comparés.
+
+**Comment tester** : `npm run build` dans `api/`. Vérifié à la main le 4 décembre avec
+`SELECT p.* FROM properties p WHERE ${PROPERTY_SCOPE} AND p.id = $3` : ADMIN A voit le bien A (B → 404),
+MANAGER affecté à A voit A (B → 404), MANAGER non affecté et TENANT ne voient rien.
+Ce test a tourné sur la base de démo (données annulées ensuite) ; les prochains iront sur la branche Neon de test.
+
+**Reste à faire** : compléter le cas TENANT quand la table `leases` existera ; tests automatiques sur `TEST_DATABASE_URL` ;
+middleware partagé qui renvoie 404 pour un `:id` qui n'est pas un UUID.
+
+---
+
 ## 2026-12-04 · Règle de cloisonnement dans CLAUDE.md (PR #8) · P1
 
 **Objectif** : fixer comment chaque requête vérifie que la donnée appartient à l'appelant, avant d'écrire les routes biens, baux et tickets.

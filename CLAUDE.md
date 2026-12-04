@@ -51,6 +51,9 @@ Tranchées par l'équipe. Ne pas les rediscuter ni proposer d'alternative sans q
   Écritures : UPDATE et DELETE gardent le filtre dans leur WHERE ; un INSERT passe par INSERT ... SELECT ... WHERE <filtre>
   (aucune ligne insérée = 404). Un id de ressource venu du corps (property_id, unit_id, tenant_id) est vérifié comme celui de l'URL.
   TENANT : voit tous ses baux en lecture (historique des loyers et tickets) ; il ne crée un ticket que sur son bail actif.
+- Requêtes sur les biens : alias p sur properties, condition PROPERTY_SCOPE et scopeParams(req.user!) en premier
+  dans les paramètres (api/src/auth/scope.ts) ; les paramètres de la route commencent donc à $3.
+  Logements et baux font la jointure vers properties p pour réutiliser la même condition.
 - Un :id d'URL qui n'est pas un UUID valide renvoie 404, jamais 500 (PostgreSQL lève sinon l'erreur 22P02).
   Contrôle fait par un middleware partagé sur :id (P1), pas répété dans chaque route.
 - Tests de routes : sur une branche Neon séparée (TEST_DATABASE_URL), jamais sur la base de la démo.
