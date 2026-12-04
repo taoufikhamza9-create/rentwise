@@ -1,0 +1,70 @@
+{
+  "URGENT": {
+    "safety_warning": "Votre sécurité passe avant tout : ne tentez aucune réparation. En cas de danger, quittez le logement et appelez les secours (15 ou 112).",
+    "steps": [
+      { "order": 1, "text": "Éloignez-vous de la zone et mettez tout le monde à l'abri." },
+      { "order": 2, "text": "Odeur de gaz, fumée ou feu : quittez le logement et appelez les secours (15 ou 112) depuis l'extérieur." },
+      { "order": 3, "text": "Fuite d'eau : si le robinet d'arrêt est accessible sans danger, fermez-le." },
+      { "order": 4, "text": "Votre demande est marquée urgente : l'équipe de gestion est prévenue." }
+    ]
+  },
+  "PLUMBING": {
+    "safety_warning": "Si l'eau approche des prises ou des appareils électriques, ne les touchez pas et prévenez tout de suite l'équipe de gestion.",
+    "steps": [
+      { "order": 1, "text": "Placez un seau ou une serviette sous la fuite." },
+      { "order": 2, "text": "Repérez le robinet d'arrêt de l'eau (sous l'évier ou au compteur), sans forcer ni démonter." },
+      { "order": 3, "text": "Vérifiez si le problème touche un seul robinet ou tout le logement." },
+      { "order": 4, "text": "Notez depuis quand le problème existe et s'il s'aggrave." }
+    ]
+  },
+  "ELECTRICAL": {
+    "safety_warning": "N'ouvrez jamais le tableau électrique et ne touchez pas de fils dénudés, ni une prise qui chauffe ou qui noircit.",
+    "steps": [
+      { "order": 1, "text": "Regardez, sans ouvrir le tableau, si un disjoncteur est descendu ; s'il redescend aussitôt, ne réessayez pas." },
+      { "order": 2, "text": "Débranchez l'appareil relié à la prise concernée, seulement si la prise et le câble ne sont pas abîmés." },
+      { "order": 3, "text": "Testez une autre prise de la même pièce avec une lampe." },
+      { "order": 4, "text": "Notez quelles pièces ou quelles prises sont concernées." }
+    ]
+  },
+  "HVAC": {
+    "safety_warning": "Odeur de gaz près de la chaudière : n'allumez rien, ne touchez à aucun interrupteur, sortez et appelez les secours (15 ou 112).",
+    "steps": [
+      { "order": 1, "text": "Vérifiez que le thermostat est en mode chauffage et réglé au-dessus de la température de la pièce." },
+      { "order": 2, "text": "Vérifiez que les robinets visibles des radiateurs sont ouverts, sans forcer." },
+      { "order": 3, "text": "Vérifiez si tous les radiateurs sont froids ou un seul." },
+      { "order": 4, "text": "Notez la température de la pièce si vous avez un thermomètre." }
+    ]
+  },
+  "APPLIANCE": {
+    "safety_warning": "Si l'appareil fume, sent le brûlé ou fait des étincelles, ne le touchez pas et éloignez-vous.",
+    "steps": [
+      { "order": 1, "text": "Vérifiez que l'appareil est bien branché et que la prise fonctionne (testez-la avec une lampe)." },
+      { "order": 2, "text": "Débranchez l'appareil une minute, puis rebranchez-le." },
+      { "order": 3, "text": "Notez la marque, le modèle et tout message d'erreur affiché." }
+    ]
+  },
+  "LOCK_ACCESS": {
+    "safety_warning": "Ne forcez pas la serrure et n'essayez pas d'entrer par une fenêtre ou un balcon.",
+    "steps": [
+      { "order": 1, "text": "Essayez la clé en poussant ou en tirant bien la porte contre le cadre." },
+      { "order": 2, "text": "Essayez le double des clés si vous en avez un." },
+      { "order": 3, "text": "Notez si la porte ferme sans se verrouiller, ou ne ferme pas du tout." }
+    ]
+  },
+  "STRUCTURAL": {
+    "safety_warning": "Si quelque chose risque de tomber, ne restez pas en dessous et éloignez tout le monde de la zone.",
+    "steps": [
+      { "order": 1, "text": "Éloignez les meubles et les objets de la zone concernée." },
+      { "order": 2, "text": "Prenez une photo des dégâts, avec un objet à côté pour donner l'échelle." },
+      { "order": 3, "text": "Notez si la fissure ou le dégât s'agrandit dans les jours qui suivent." }
+    ]
+  },
+  "GENERAL": {
+    "safety_warning": "N'essayez aucune réparation qui demande des outils ou un démontage.",
+    "steps": [
+      { "order": 1, "text": "Décrivez précisément l'endroit et le problème." },
+      { "order": 2, "text": "Prenez une photo si c'est possible." },
+      { "order": 3, "text": "Notez depuis quand le problème existe." }
+    ]
+  }
+}
