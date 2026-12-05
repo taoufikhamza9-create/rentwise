@@ -72,7 +72,10 @@ const RULES: KeywordRule[] = [
   { keyword: "aucun chauffage", severity: "HIGH", signal: "NO_HEATING" },
   { keyword: "ne chauffe pas", severity: "HIGH", signal: "NO_HEATING" },
   { keyword: "ne chauffe plus", severity: "HIGH", signal: "NO_HEATING" },
-  { keyword: "chauffage en panne", severity: "HIGH", signal: "NO_HEATING" },
+  { keyword: "chauffage en panne", severity: "HIGH", signal: "NO_HEATING" }, // avant « en panne »
+  { keyword: "radiateur froid", severity: "HIGH", signal: "NO_HEATING" },
+  { keyword: "heating not working", severity: "HIGH", signal: "NO_HEATING" }, // avant « not working »
+  { keyword: "not warming", severity: "HIGH", signal: "NO_HEATING" },
   { keyword: "no heat", severity: "HIGH", signal: "NO_HEATING" },
 
   // Eau coupée
@@ -82,7 +85,14 @@ const RULES: KeywordRule[] = [
   { keyword: "coupure d'eau", severity: "HIGH", signal: "NO_WATER" },
   { keyword: "no water", severity: "HIGH", signal: "NO_WATER" },
 
-  // Fuite d'eau (doc du J1 : « fuite » et « fuit » → HIGH)
+  // Fuite d'eau (doc du J1 : « fuite » et « fuit » → HIGH ; une fuite active → URGENT).
+  // « fuite active » avant « fuite » : sinon « fuite » effacerait le passage avant qu'il soit reconnu.
+  { keyword: "fuite active", severity: "URGENT", signal: "WATER_LEAK" },
+  { keyword: "active leak", severity: "URGENT", signal: "WATER_LEAK" },
+  { keyword: "flaque", severity: "HIGH", signal: "WATER_LEAK" },
+  { keyword: "eau stagne", severity: "HIGH", signal: "WATER_LEAK" },
+  { keyword: "water pooling", severity: "HIGH", signal: "WATER_LEAK" },
+  { keyword: "puddle", severity: "HIGH", signal: "WATER_LEAK" },
   { keyword: "fuite", severity: "HIGH", signal: "WATER_LEAK" },
   { keyword: "fuit", severity: "HIGH", signal: "WATER_LEAK" },
   { keyword: "leak", severity: "HIGH", signal: "WATER_LEAK" },
@@ -96,6 +106,14 @@ const RULES: KeywordRule[] = [
   { keyword: "panne de courant", severity: "HIGH", signal: null },
   { keyword: "plus d'électricité", severity: "HIGH", signal: null },
   { keyword: "no power", severity: "HIGH", signal: null },
+  // Grosse panne d'appareil (cahier des charges : HIGH). En dernier : les cas précis
+  // (« chauffage en panne », « heating not working ») sont reconnus avant.
+  { keyword: "en panne", severity: "HIGH", signal: null },
+  { keyword: "ne fonctionne plus", severity: "HIGH", signal: null },
+  { keyword: "ne marche plus", severity: "HIGH", signal: null },
+  { keyword: "not working", severity: "HIGH", signal: null },
+  { keyword: "stopped working", severity: "HIGH", signal: null },
+  { keyword: "broken", severity: "HIGH", signal: null },
 ];
 
 // Minuscules, sans accents, apostrophe typographique remplacée : « Étincelle » devient « etincelle ».

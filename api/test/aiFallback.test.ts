@@ -35,6 +35,28 @@ test("exemple du doc : « Fuite sous l'évier » → HIGH, WATER_LEAK", () => {
   assert.deepEqual(r.risk_signals, ["WATER_LEAK"]);
 });
 
+// Exemples du cahier des charges, en français et en anglais (relecture de P1 sur la PR #11).
+const SPEC_EXAMPLES: Array<[string, Category, string]> = [
+  ["Flaque d'eau sous l'évier de la cuisine, ça goutte lentement du siphon", "PLUMBING", "HIGH"],
+  ["Water pooling under the kitchen sink, slow drip from the pipe trap", "PLUMBING", "HIGH"],
+  ["Radiateur froid", "HVAC", "HIGH"],
+  ["Radiator not warming up properly", "HVAC", "HIGH"],
+  ["Le frigo est en panne", "APPLIANCE", "HIGH"],
+  ["Le lave-linge ne fonctionne plus", "APPLIANCE", "HIGH"],
+  ["The fridge is broken", "APPLIANCE", "HIGH"],
+  ["The washing machine stopped working", "APPLIANCE", "HIGH"],
+  ["Fuite active au plafond", "PLUMBING", "URGENT"],
+  ["Active leak from the ceiling", "PLUMBING", "URGENT"],
+];
+
+test("exemples du cahier des charges : la gravité attendue, en français et en anglais", () => {
+  for (const [text, category, expected] of SPEC_EXAMPLES) {
+    assert.equal(severity(text, category).severity, expected, text);
+  }
+  assert.deepEqual(severity("Radiateur froid", "HVAC").risk_signals, ["NO_HEATING"]);
+  assert.deepEqual(severity("Fuite active au plafond").risk_signals, ["WATER_LEAK"]);
+});
+
 test("le verbe « fuit », « bouché » et « pas d'eau chaude » → HIGH", () => {
   assert.equal(severity("Le robinet fuit depuis hier").severity, "HIGH");
   assert.equal(severity("L'évier est bouché").severity, "HIGH");
