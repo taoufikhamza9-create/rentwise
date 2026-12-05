@@ -17,6 +17,47 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-05 · API biens, affectations, logements et baux (PR #13) · P2
+
+**Objectif** : J3 de P2, partie API. Le personnel gère ses biens, leurs gestionnaires, leurs logements et leurs baux ;
+le locataire lit ses baux (page « mon bail »). Les écrans viendront dans une PR séparée.
+
+**Ce qui a été fait**
+- Biens : `GET /api/properties`, `GET /api/properties/:id` (avec logements et gestionnaires), `POST` et `PATCH` (ADMIN).
+- Affectation : `POST /api/properties/:id/managers` `{ user_id }` et `DELETE /api/properties/:id/managers/:userId` (ADMIN).
+- Logements : `POST /api/properties/:id/units` `{ label, floor? }` (ADMIN, MANAGER).
+- Baux : `GET /api/leases` et `GET /api/leases/:id` (les trois rôles), `POST /api/leases` (créé en PENDING),
+  `POST /api/leases/:id/activate`, `POST /api/leases/:id/terminate` (ADMIN, MANAGER).
+- `HttpError` : une route lance une erreur 400/404/409, le gestionnaire d'erreurs de `app.ts` la renvoie au format du projet.
+- `test/setup.ts` : les tests utilisent `TEST_DATABASE_URL` (lue seule dans le `.env`), jamais la base de démo.
+- 14 tests : 11 sur la base de test (un autre utilisateur reçoit 404 sur chaque route), 3 sans base.
+
+**Fichiers touchés** : `api/src/routes/{properties,leases,helpers}.ts`, `api/src/app.ts`, `api/test/setup.ts`,
+`api/test/propertiesLeases.test.ts`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Filtre dans le WHERE de chaque requête* (règle de la PR #8) : `PROPERTY_SCOPE` pour le personnel ;
+  pour les baux, `PROPERTY_SCOPE OR ($2 = 'TENANT' AND l.tenant_id = $1)`, une seule condition pour les trois rôles.
+- *INSERT ... SELECT* : un logement ou un bail n'est créé que si le bien passe le filtre, et un bail que si `tenant_id`
+  est un locataire actif. Sinon 0 ligne, donc 404, et rien n'est écrit. Les ids du corps sont vérifiés comme ceux de l'URL.
+- *Lectures sur `leases_with_status`* : EXPIRED est calculé à la lecture (PR #12).
+- *Activation en transaction* : l'ancien bail du logement dont la date de fin est passée devient EXPIRED, puis le nouveau
+  devient ACTIVE, avec `audit_logs`. Un ancien bail encore en cours n'est jamais expiré à sa place : 409, il faut le résilier.
+- *`FOR UPDATE`* sur le bail pendant une action : deux clics simultanés ne l'activent pas deux fois.
+- *Dates en texte AAAA-MM-JJ et loyer en nombre* : sinon `pg` renvoie une date JavaScript (risque d'afficher la veille)
+  et le loyer en texte.
+- *Tests sur une vraie base* : le filtre est du SQL, un faux `pool.query` ne prouverait rien. Chaque lancement crée
+  ses données fictives et les supprime à la fin.
+
+**Comment tester** : `npm test` dans `api/` (TEST_DATABASE_URL dans le `.env`) : 27 tests OK, 1 « todo ».
+Sans TEST_DATABASE_URL, les 11 tests de routes sont sautés et les autres passent.
+
+**Reste à faire** : middleware `:id` → 404 (P1 ; en attendant, un id d'URL mal formé donne 500) ; listes des
+gestionnaires et des locataires pour les formulaires ; écrans de gestion et page « mon bail » (PR suivante, après la
+page de connexion de P1).
+
+---
+
 ## 2026-12-04 · Migration 002 : logements et baux (PR #12) · P1
 
 **Objectif** : créer les tables `units` et `leases` (schéma du doc du J1) pour débloquer le J3 d'Anas (routes logements et baux).
