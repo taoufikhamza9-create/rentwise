@@ -17,6 +17,59 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-04 · Repli de l'IA dans l'API : règles de gravité, checklists fixes, gabarits (PR #11) · P2
+
+**Objectif** : fin du J2 de P2. L'API sait produire seule les 3 réponses du contrat IA (gravité, checklist,
+message de suivi), au format du doc du J1, pour le jour où Flask ne répond pas (option B de la PR #7).
+
+**Ce qui a été fait**
+- `api/src/ai/contract.ts` : valeurs permises (catégories, gravités, statuts, 9 codes `risk_signals`),
+  types d'entrée et schémas Zod des 3 sorties, avec les longueurs du contrat.
+- `severityFromRules()` : mots-clés FR/EN → gravité et codes `risk_signals` (0 à 5). « fuite », « fuit », « bouché »,
+  « pas d'eau chaude » → HIGH ; gaz, fumée, étincelles, inondation… → URGENT ; MEDIUM par défaut, LOW seulement pour GENERAL.
+- `finalSeverity(ai, rules)` : la plus haute des deux.
+- `fallback/checklists.json` : un `safety_warning` et 3 ou 4 `steps: [{ order, text }]` par catégorie, plus une
+  checklist URGENT (se protéger et prévenir, aucune réparation).
+- `fallback/templates.ts` : `title` + `message` pour chaque statut, sans rien inventer.
+- 16 tests `node:test` (aucune base, aucun Flask) : chaque sortie est vérifiée avec le schéma Zod du contrat.
+
+**Fichiers touchés** : `api/src/ai/contract.ts`, `api/src/ai/fallback/{severityRules.ts,checklist.ts,checklists.json,templates.ts}`,
+`api/test/aiFallback.test.ts`, `api/package.json` (zod), `api/tsconfig.json` (`resolveJsonModule`), `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Le repli vit dans l'API, pas dans Flask* : si Flask est en panne, des règles rangées dans Flask ne servent à rien.
+  Créer un ticket ne doit jamais échouer à cause de l'IA.
+- *Zod (nouvelle dépendance)* : CLAUDE.md impose de vérifier chaque réponse de Flask. Les mêmes schémas vérifient
+  aujourd'hui le repli et, au J4, la réponse du modèle : un seul endroit décrit le contrat.
+- *Expressions précises d'abord, un passage compté une fois* : « fuite de gaz » donne GAS_SMELL sans donner aussi
+  WATER_LEAK, et « pas d'eau chaude » ne compte pas comme « pas d'eau ».
+- *Mot-clé en début de mot, sans accents ni majuscules* : « ÉTINCELLES » est trouvé, « fireplace » n'est pas un feu.
+- *Le danger ne descend jamais* : gravité finale = max(IA, règles). Si le modèle dit LOW pour une odeur de gaz, on garde URGENT.
+- *Rien d'inventé dans les gabarits* : créneau, technicien et note n'apparaissent que s'ils sont envoyés.
+  Le message reste un brouillon relu par le personnel avant publication.
+- *Longueurs du contrat toujours tenues* : au plus 5 codes, la rationale s'arrête avant 300 caractères,
+  le message est coupé à 500 (la note, placée en dernier, est la partie coupée).
+
+**Comment tester** : `npm test` dans `api/` (30 tests, dont 17 pour le repli). `npm run build` copie aussi
+`checklists.json` dans `dist/`.
+
+**Reste à faire** : J4, le client API → Flask (délai de 8 s, réponse vérifiée par ces schémas Zod, repli avec
+`source = 'FALLBACK'`) et le branchement de Groq dans Flask.
+
+**Après la relecture de P1**
+- 4 exemples du cahier des charges donnaient une gravité trop basse : des mots-clés de la PR #7 s'étaient perdus au
+  passage en TypeScript. Rajoutés : `flaque`, `eau stagne`, `water pooling`, `puddle` → HIGH (WATER_LEAK) ;
+  `radiateur froid`, `not warming`, `heating not working` → HIGH (NO_HEATING) ; `en panne`, `ne fonctionne plus`,
+  `ne marche plus`, `not working`, `stopped working`, `broken` → HIGH ; `fuite active`, `active leak` → URGENT,
+  placés avant `fuite` / `leak` pour ne pas être effacés par eux.
+- Un test par exemple du cahier des charges, en français et en anglais, pour que ça ne se reperde pas.
+- Confirmé par P1 : « pas d'eau chaude » sous NO_HEATING ; `bouché` et `panne de courant` sans code ;
+  `scheduled_for` mis en forme une seule fois par le code des tickets, puis envoyé tel quel au gabarit et à l'IA.
+- Limite connue, acceptée : les règles ne comprennent pas la négation (« pas de fumée » donne URGENT).
+  On préfère trop d'alerte que pas assez, et le personnel peut corriger la gravité.
+
+---
+
 ## 2026-12-04 · Migration 002 : logements et baux (PR #12) · P1
 
 **Objectif** : créer les tables `units` et `leases` (schéma du doc du J1) pour débloquer le J3 d'Anas (routes logements et baux).
