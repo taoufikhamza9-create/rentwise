@@ -50,12 +50,68 @@ message de suivi), au format du doc du J1, pour le jour où Flask ne répond pas
 - *Longueurs du contrat toujours tenues* : au plus 5 codes, la rationale s'arrête avant 300 caractères,
   le message est coupé à 500 (la note, placée en dernier, est la partie coupée).
 
-**Comment tester** : `npm test` dans `api/` (29 tests, dont 16 pour le repli). `npm run build` copie aussi
+**Comment tester** : `npm test` dans `api/` (30 tests, dont 17 pour le repli). `npm run build` copie aussi
 `checklists.json` dans `dist/`.
 
 **Reste à faire** : J4, le client API → Flask (délai de 8 s, réponse vérifiée par ces schémas Zod, repli avec
-`source = 'FALLBACK'`) et le branchement de Groq dans Flask. À confirmer par P1 : « pas d'eau chaude » rangé
-sous NO_HEATING, et `scheduled_for` reçu déjà mis en forme pour l'affichage.
+`source = 'FALLBACK'`) et le branchement de Groq dans Flask.
+
+**Après la relecture de P1**
+- 4 exemples du cahier des charges donnaient une gravité trop basse : des mots-clés de la PR #7 s'étaient perdus au
+  passage en TypeScript. Rajoutés : `flaque`, `eau stagne`, `water pooling`, `puddle` → HIGH (WATER_LEAK) ;
+  `radiateur froid`, `not warming`, `heating not working` → HIGH (NO_HEATING) ; `en panne`, `ne fonctionne plus`,
+  `ne marche plus`, `not working`, `stopped working`, `broken` → HIGH ; `fuite active`, `active leak` → URGENT,
+  placés avant `fuite` / `leak` pour ne pas être effacés par eux.
+- Un test par exemple du cahier des charges, en français et en anglais, pour que ça ne se reperde pas.
+- Confirmé par P1 : « pas d'eau chaude » sous NO_HEATING ; `bouché` et `panne de courant` sans code ;
+  `scheduled_for` mis en forme une seule fois par le code des tickets, puis envoyé tel quel au gabarit et à l'IA.
+- Limite connue, acceptée : les règles ne comprennent pas la négation (« pas de fumée » donne URGENT).
+  On préfère trop d'alerte que pas assez, et le personnel peut corriger la gravité.
+
+---
+
+## 2026-12-04 · Migration 002 : logements et baux (PR #12) · P1
+
+**Objectif** : créer les tables `units` et `leases` (schéma du doc du J1) pour débloquer le J3 d'Anas (routes logements et baux).
+
+**Ce qui a été fait**
+- `002_units_leases.sql` : type `lease_status`, tables `units` et `leases`, index unique partiel
+  `one_active_lease_per_unit` (un seul bail ACTIVE par logement).
+- Index `leases(tenant_id)` et `leases(unit_id)` pour les lectures du locataire et la liste des baux d'un logement.
+- Les deux points notés pour la 002 dans contexte-qg : index `property_managers(user_id)` et
+  CHECK sur `audit_logs.entity_type` (LEASE, PAYMENT, USER, PROPERTY).
+- `scope.ts` : le commentaire « à compléter avec leases » devient « exclusion voulue (choix A) », avec l'explication.
+- Après la relecture d'Anas : vue `leases_with_status` (EXPIRED calculé à la lecture, option A choisie par Rachiid).
+
+**Fichiers touchés** : `api/db/migrations/002_units_leases.sql`, `api/src/auth/scope.ts`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Nouveau fichier, 001 intacte* : la 001 est déjà appliquée sur Neon ; `schema_migrations` ne la relirait pas.
+- *Un seul bail ACTIVE par logement* : index unique partiel (`WHERE status = 'ACTIVE'`). C'est la base qui empêche
+  deux locataires actifs sur le même appartement, même si une route a un bug. Les anciens baux restent pour l'historique.
+- *`due_day` entre 1 et 28* : le 28 existe tous les mois, donc pas de cas particulier pour février.
+- *Pas de suppression en cascade d'un logement vers ses baux* : un bail porte l'historique des loyers ; supprimer
+  un logement qui a des baux est refusé par la base.
+- *Le rôle TENANT de `tenant_id` est vérifié par la route* : un CHECK PostgreSQL ne peut pas lire la table users.
+- *TENANT hors de PROPERTY_SCOPE (choix A)* : le locataire voit des baux, pas des biens. S'il manque un cas TENANT
+  dans une requête, elle ne renvoie rien (404) : on échoue du côté sûr.
+- *EXPIRED calculé à la lecture (vue `leases_with_status`)* : même logique que le statut des loyers. La colonne
+  garde les décisions humaines (PENDING = créé, pas encore confirmé ; ACTIVE ; TERMINATED) ; un bail ACTIVE dont
+  `end_date` est passée s'affiche EXPIRED sans tâche planifiée. Option B écartée (bouton « Marquer expiré ») :
+  si personne ne clique, la donnée est fausse en démo. Activer un nouveau bail passe l'ancien à EXPIRED dans la même
+  transaction, car l'index unique porte sur la colonne stockée.
+- *Index sur `property_managers(user_id)`* : la clé primaire commence par `property_id`, elle ne sert pas quand
+  PROPERTY_SCOPE cherche les biens d'un gestionnaire.
+
+**Comment tester** : dans `api/`, `npm run migrate` affiche « appliquée : 002_units_leases.sql », puis « déjà appliquée »
+si on relance. Vérifié le 4 décembre sur un PostgreSQL 16 local (pas Neon) : doublon de libellé, 2e bail ACTIVE,
+`end_date` avant `start_date`, `due_day` = 31, loyer à 0, `entity_type` = 'FOO' et suppression d'un logement qui a
+des baux sont refusés ; un 2e bail PENDING sur le même logement passe ; la vue affiche EXPIRED pour un bail ACTIVE
+fini en 2025, ACTIVE pour un bail en cours ; ancien bail passé à EXPIRED puis nouveau bail ACTIVE dans une transaction : OK ;
+`npm run build` OK.
+
+**Reste à faire** : routes units/leases (Anas, J3) qui lisent `leases_with_status`, activation en transaction + audit_logs ; `rent_periods`, `payments` et la vue `rent_periods_with_status`
+dans une migration 003 (P1) ; données de démo pour logements et baux dans `db:seed`.
 
 ---
 
