@@ -17,7 +17,7 @@ Modèle d'entrée :
 
 ---
 
-## 2026-12-06 · Page de connexion du front (PR #à venir) · P1
+## 2026-12-06 · Page de connexion du front (PR #14) · P1
 
 **Objectif** : se connecter depuis le front et donner à Anas (P2) de quoi construire ses pages
 (biens, logements, baux, tableau de bord) sans refaire l'authentification.
