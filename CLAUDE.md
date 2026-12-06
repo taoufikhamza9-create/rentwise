@@ -68,6 +68,8 @@ Tranchées par l'équipe. Ne pas les rediscuter ni proposer d'alternative sans q
 - L'IA ne reçoit que des données de la base et ne doit pas inventer d'horaire, de montant ou de nom.
 - Gravité finale = max(gravité IA, gravité des règles). Un danger ne descend jamais à LOW.
 - Erreurs API au format { "error": { "code": "...", "message": "..." } }.
+- Champs JSON de l'API en snake_case, comme les colonnes SQL (full_name, start_date) : pas d'alias dans les SELECT. Choix de Rachiid, 6 décembre 2026.
+- Front : pages du locataire sous /portal, du personnel (ADMIN, MANAGER) sous /manage ; / redirige selon le rôle. Choix de Rachiid, 6 décembre 2026.
 - Secrets uniquement dans les variables d'environnement, jamais dans le code ni dans Git.
 
 ## Répartition
