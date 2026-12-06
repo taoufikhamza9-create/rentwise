@@ -17,7 +17,7 @@ Modèle d'entrée :
 
 ---
 
-## 2026-12-05 · API biens, affectations, logements et baux (PR #13) · P2
+## 2026-12-06 · API biens, affectations, logements et baux (PR #13) · P2
 
 **Objectif** : J3 de P2, partie API. Le personnel gère ses biens, leurs gestionnaires, leurs logements et leurs baux ;
 le locataire lit ses baux (page « mon bail »). Les écrans viendront dans une PR séparée.
@@ -30,7 +30,8 @@ le locataire lit ses baux (page « mon bail »). Les écrans viendront dans une 
   `POST /api/leases/:id/activate`, `POST /api/leases/:id/terminate` (ADMIN, MANAGER).
 - `HttpError` : une route lance une erreur 400/404/409, le gestionnaire d'erreurs de `app.ts` la renvoie au format du projet.
 - `test/setup.ts` : les tests utilisent `TEST_DATABASE_URL` (lue seule dans le `.env`), jamais la base de démo.
-- 14 tests : 11 sur la base de test (un autre utilisateur reçoit 404 sur chaque route), 3 sans base.
+- `validateId` (PR #15) branché sur les deux routeurs, pour `:id` et `:userId` : un id d'URL mal formé donne 404.
+- 15 tests : 11 sur la base de test (un autre utilisateur reçoit 404 sur chaque route), 4 sans base.
 
 **Fichiers touchés** : `api/src/routes/{properties,leases,helpers}.ts`, `api/src/app.ts`, `api/test/setup.ts`,
 `api/test/propertiesLeases.test.ts`, `docs/journal.md`.
@@ -49,12 +50,109 @@ le locataire lit ses baux (page « mon bail »). Les écrans viendront dans une 
 - *Tests sur une vraie base* : le filtre est du SQL, un faux `pool.query` ne prouverait rien. Chaque lancement crée
   ses données fictives et les supprime à la fin.
 
-**Comment tester** : `npm test` dans `api/` (TEST_DATABASE_URL dans le `.env`) : 27 tests OK, 1 « todo ».
+**Comment tester** : `npm test` dans `api/` (TEST_DATABASE_URL dans le `.env`) : tous les tests passent.
 Sans TEST_DATABASE_URL, les 11 tests de routes sont sautés et les autres passent.
 
-**Reste à faire** : middleware `:id` → 404 (P1 ; en attendant, un id d'URL mal formé donne 500) ; listes des
-gestionnaires et des locataires pour les formulaires ; écrans de gestion et page « mon bail » (PR suivante, après la
-page de connexion de P1).
+**Reste à faire** : listes des gestionnaires et des locataires pour les formulaires ; écrans de gestion sous
+`/manage` et page « mon bail » sous `/portal` (PR suivante).
+
+---
+
+## 2026-12-06 · Middleware :id UUID (PR #15) · P1
+
+**Objectif** : qu'un `:id` d'URL mal formé (`/api/properties/abc`) renvoie 404 et jamais 500. Sans contrôle, PostgreSQL lève l'erreur 22P02 (« invalid input syntax for type uuid ») et la route plante.
+
+**Ce qui a été fait** (code écrit par Rachiid)
+- `api/src/middleware/validateId.ts` : `validateId`, un gestionnaire `router.param` qui teste l'id avec une regex UUID ; mal formé → 404 `NOT_FOUND`, sinon `next()`.
+- `api/test/validateId.test.ts` : 3 tests (id « abc » → 404, UUID valide → 200, tentative d'injection `1' OR 1=1` → 404).
+- `CLAUDE.md` : comment brancher le middleware dans un routeur.
+
+**Fichiers touchés** : `api/src/middleware/validateId.ts`, `api/test/validateId.test.ts`, `CLAUDE.md`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- Option A choisie par Rachiid le 6 décembre : contrôle **avant** le SQL, dans un middleware, plutôt que B (attraper l'erreur 22P02 dans le gestionnaire d'erreurs de `app.ts`). On refuse une entrée invalide à l'entrée, sans aller jusqu'à la base, et on ne dépend pas d'un code d'erreur PostgreSQL. Un id venu du corps (property_id, unit_id…) est vérifié comme celui de l'URL (CLAUDE.md) : mal formé, il donne aussi 404.
+- Regex et pas Zod : aucune nouvelle dépendance, une ligne qu'on peut lire à l'oral.
+- 404 et pas 400 : même réponse que « n'existe pas » ou « pas à vous », on ne révèle rien.
+- `router.param("id", …)` : une ligne par routeur couvre toutes ses routes en `/:id`. Il s'exécute avant les middlewares de la route : un id mal formé donne 404 même sans jeton, ce qui ne révèle rien non plus.
+- Ce n'est pas la protection contre l'injection SQL : celle-ci vient des requêtes paramétrées ($1, $2). Le middleware évite seulement le 500.
+
+**Comment tester** : dans `api/`, `npm test` → 16 tests OK (dont les 3 nouveaux). `npm run build` sans erreur.
+
+**Reste à faire** : brancher `router.param("id", validateId)` dans chaque routeur à sa création (biens, logements, baux pour Anas ; loyers, tickets pour Rachiid).
+
+---
+
+## 2026-12-06 · Page de connexion du front (PR #14) · P1
+
+**Objectif** : se connecter depuis le front et donner à Anas (P2) de quoi construire ses pages
+(biens, logements, baux, tableau de bord) sans refaire l'authentification.
+
+**Ce qui a été fait**
+- Page `/login` : formulaire e-mail + mot de passe, appelle `POST /api/auth/login`, affiche le message
+  d'erreur de l'API (« E-mail ou mot de passe incorrect »), renvoie vers `/` si on est déjà connecté.
+- `web/src/lib/api.ts` : `apiFetch(path, { method, body })` ajoute `Authorization: Bearer <jeton>`, lit le JSON,
+  lève une `ApiError` (status, code, message) au format d'erreur du projet ; sur un 401 il oublie le jeton et
+  renvoie vers `/login`. Aussi : `login`, `logout`, `getToken/setToken/clearToken`, types `User` et `Role`.
+- `web/src/lib/auth.tsx` : `AuthGuard` (pas de jeton → `/login` ; sinon `GET /api/auth/me`) et le hook `useAuth()`
+  qui donne `{ user, logout }` (donc `user.role`).
+- Groupe de routes `app/(app)/` : son layout met la garde et un en-tête (nom, rôle, bouton « Se déconnecter »).
+  Toute page créée dans ce dossier est protégée sans rien ajouter.
+- Espaces par rôle (option B, choisie par Rachiid le 6 décembre après la question d'Anas) : `/portal` pour TENANT,
+  `/manage` pour ADMIN et MANAGER, chacun avec un layout `RequireRole` ; `/` redirige selon le rôle (`homeFor`).
+  Un rôle qui ouvre l'espace d'un autre est renvoyé vers le sien.
+- Champs JSON en snake_case partout (choix de Rachiid le 6 décembre) : `/api/auth/login` et `/api/auth/me` renvoient
+  `full_name` au lieu de `fullName`, comme la PR #13 d'Anas. Règle ajoutée dans CLAUDE.md avec celle de `/portal` et `/manage`.
+
+**Fichiers touchés** : `web/src/lib/api.ts`, `web/src/lib/auth.tsx`, `web/src/app/login/page.tsx`,
+`web/src/app/(app)/layout.tsx`, `web/src/app/(app)/page.tsx` (ancien `app/page.tsx` déplacé),
+`web/src/app/(app)/portal/`, `web/src/app/(app)/manage/`, `api/src/routes/auth.ts`, `api/test/auth.test.ts`, `CLAUDE.md`, `docs/journal.md`.
+
+**Pour Anas (comment s'en servir)**
+- Nouvelle page : sous `web/src/app/(app)/manage/` pour le personnel (ex. `manage/properties/page.tsx` → `/manage/properties`),
+  sous `web/src/app/(app)/portal/` pour le locataire. Le rôle est déjà vérifié par le layout.
+- Dans la page (`"use client"`) : `const { user } = useAuth();` puis `apiFetch<{ ... }>("/api/properties")`.
+  Afficher selon le rôle avec `user.role === "TENANT"` etc. Le front ne fait que masquer : la vraie
+  vérification reste dans l'API (requireRole + filtre dans le WHERE).
+- Erreurs : `catch (err) { if (err instanceof ApiError) setError(err.message) }`.
+
+**Choix et justification (pour l'oral)**
+- *Garde côté client (AuthGuard) et pas de `proxy`/middleware Next* : le jeton est dans le navigateur
+  (décision n° 2, en-tête Bearer, pas de cookie), le serveur Next ne le voit donc pas. La sécurité est dans l'API :
+  la garde du front sert seulement à ne pas afficher une page vide à quelqu'un de non connecté.
+- *`/api/auth/me` au chargement* : on ne décode pas le JWT dans le front. L'API dit si le jeton est encore valide
+  et si le compte est toujours actif, et donne le rôle à jour.
+- *Déconnexion = oublier le jeton* : pas de route logout dans l'API ; le jeton expire seul au bout de 8 h.
+  Rechargement complet vers `/login` pour ne garder aucune donnée de l'utilisateur précédent en mémoire.
+- *API injoignable ou 500 au chargement* (relecture d'Anas) : `AuthGuard` affiche le message et un bouton
+  « Réessayer » au lieu de rester sur « Chargement… » ; en démo, un écran figé ressemble à un plantage.
+- *Un 401 n'importe où renvoie vers `/login`* : jeton expiré après 8 h → on se reconnecte, sans cas particulier par page.
+- *`/portal` et `/manage` plutôt qu'une page `/` qui change selon le rôle* : deux espaces séparés comme dans le
+  cahier des charges (portail locataire, espace bailleur), chaque layout vérifie le rôle une fois pour toutes ses pages.
+- *snake_case* : c'est le nom des colonnes SQL, donc un `SELECT` renvoie déjà le bon nom, sans alias à écrire ni oublier.
+- *Pas de paramètre « revenir à la page d'avant » après connexion* : plus simple, et évite une redirection
+  vers une URL fournie par quelqu'un d'autre.
+- *Stockage du jeton : sessionStorage* (option B, choisie par Rachiid le 6 décembre) :
+  - A, localStorage (écartée) : la session survit à la fermeture de l'onglet et est partagée entre onglets ;
+    le jeton reste sur le PC jusqu'à 8 h.
+  - B, sessionStorage (retenue) : effacé à la fermeture de l'onglet, chaque onglet a sa session. Un peu plus sûr
+    (fenêtre d'exposition plus courte, utile sur un PC partagé) et pratique en démo : admin et locataire côte à côte.
+  Face au XSS, les deux sont aussi exposées : un script injecté lit l'une comme l'autre. La solution « pro »
+  (jeton court en mémoire + refresh token en cookie httpOnly) est celle de la ligne « en production » de la décision n° 2.
+  Dans les deux cas : jamais de `dangerouslySetInnerHTML` (React échappe le texte affiché).
+
+**Comment tester**
+- Dans `api/` : `npm run dev` (port 4000, comptes créés par `npm run db:seed`).
+- Dans `web/` : `npm run dev`, ouvrir http://localhost:3000. L'URL de l'API vient de `NEXT_PUBLIC_API_URL`
+  (fichier `web/.env.local`, Next ne lit pas le `.env` de la racine) ; sans elle, `http://localhost:4000`.
+- Attendu : `/` renvoie vers `/login` ; mauvais mot de passe → message rouge ; bon mot de passe → `/portal` ou `/manage` selon le rôle, « Bonjour … »
+  avec le rôle dans l'en-tête ; revenir sur `/login` renvoie vers `/` ; « Se déconnecter » → `/login` et jeton effacé ;
+  jeton trafiqué dans le sessionStorage → retour à `/login`.
+- Vérifié le 6 décembre avec Playwright sur un PostgreSQL 16 local (pas Neon) : les 7 cas ci-dessus OK, plus admin et locataire dans deux onglets en même temps, API coupée (message + « Réessayer », qui repart une fois l'API relancée), redirection selon le rôle (tenant → /portal, admin et manager → /manage, et renvoi vers son espace si on ouvre celui d'un autre rôle), `npm test` dans `api/` (13 tests), pour
+  tenant@ et admin@ ; `npm run build` et `npx eslint src` OK.
+
+**Reste à faire** : Vercel : `NEXT_PUBLIC_API_URL` = URL Railway ; Railway : l'URL Vercel dans `FRONT_URL` (CORS).
+Pages d'Anas sous `(app)/`.
+
 
 ---
 
