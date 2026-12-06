@@ -73,7 +73,7 @@ export default function PropertyPage() {
             ))}
           </ul>
         )}
-        <AddUnit propertyId={property.id} onAdded={reload} />
+        {isAdmin && <AddUnit propertyId={property.id} onAdded={reload} />}
       </Section>
 
       <Managers property={property} isAdmin={isAdmin} onChanged={reload} />

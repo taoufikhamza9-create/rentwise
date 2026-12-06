@@ -52,6 +52,15 @@ admin : créer un bien, un logement, affecter le gestionnaire, créer un bail pu
 
 **Reste à faire** : tableau de bord (accueil de `/manage`, J5).
 
+**Après la relecture de P1 sur la PR #13**
+- Ajouter un logement et créer, activer ou résilier un bail sont réservés à l'ADMIN dans l'API. Les écrans suivent :
+  le formulaire « Ajouter un logement », le formulaire de création de bail et la colonne Actions (Activer, Résilier)
+  ne s'affichent que pour l'ADMIN. Le MANAGER voit les biens, logements et baux en lecture seule.
+- Pourquoi cacher et pas seulement laisser l'API refuser : un bouton qui répond toujours 403 est un piège pour
+  l'utilisateur. L'API reste la vraie protection (403 même si on appelle la route à la main).
+- Comment tester : se connecter en gestionnaire, aucun bouton d'écriture sur un bien ni dans « Baux » ; en admin,
+  tout est là.
+
 ---
 
 ## 2026-12-06 · API biens, affectations, logements et baux (PR #13) · P2

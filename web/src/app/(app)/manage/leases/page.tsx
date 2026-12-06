@@ -2,9 +2,11 @@
 
 // /manage/leases : les baux visibles (filtrés par l'API), leurs actions et le formulaire de création.
 // Un bail est créé « en attente » (PENDING), puis activé ; un bail en cours peut être résilié.
+// Créer, activer, résilier : ADMIN seulement (doc du J1, PR #13). Le MANAGER voit la liste en lecture.
 
 import { useState, type SubmitEvent } from "react";
 import { apiFetch } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { LEASE_STATUS_LABELS, formatDate, formatMoney } from "@/lib/format";
 import { errorMessage, useApi } from "@/lib/useApi";
 import type { Lease, LeaseStatus, Person, PropertyDetail, PropertySummary } from "@/lib/types";
@@ -27,6 +29,8 @@ import {
 const STATUSES: LeaseStatus[] = ["PENDING", "ACTIVE", "EXPIRED", "TERMINATED"];
 
 export default function LeasesPage() {
+  const { user } = useAuth();
+  const isAdmin = user.role === "ADMIN";
   const { data, error, reload } = useApi<{ leases: Lease[] }>("/api/leases");
   const [filter, setFilter] = useState<LeaseStatus | "">("");
   const [actionError, setActionError] = useState<string | null>(null);
@@ -79,7 +83,7 @@ export default function LeasesPage() {
               <th className={thClass}>Période</th>
               <th className={thClass}>Loyer</th>
               <th className={thClass}>Statut</th>
-              <th className={thClass}>Actions</th>
+              {isAdmin && <th className={thClass}>Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -99,25 +103,27 @@ export default function LeasesPage() {
                 <td className={tdClass}>
                   <StatusBadge status={l.status} />
                 </td>
-                <td className={`${tdClass} space-x-2`}>
-                  {l.status === "PENDING" && (
-                    <button type="button" disabled={busyId === l.id} className={smallButtonClass} onClick={() => act(l, "activate")}>
-                      Activer
-                    </button>
-                  )}
-                  {(l.status === "PENDING" || l.status === "ACTIVE") && (
-                    <button type="button" disabled={busyId === l.id} className={smallButtonClass} onClick={() => act(l, "terminate")}>
-                      Résilier
-                    </button>
-                  )}
-                </td>
+                {isAdmin && (
+                  <td className={`${tdClass} space-x-2`}>
+                    {l.status === "PENDING" && (
+                      <button type="button" disabled={busyId === l.id} className={smallButtonClass} onClick={() => act(l, "activate")}>
+                        Activer
+                      </button>
+                    )}
+                    {(l.status === "PENDING" || l.status === "ACTIVE") && (
+                      <button type="button" disabled={busyId === l.id} className={smallButtonClass} onClick={() => act(l, "terminate")}>
+                        Résilier
+                      </button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
         </table>
       )}
 
-      <CreateLease onCreated={reload} />
+      {isAdmin && <CreateLease onCreated={reload} />}
     </main>
   );
 }
