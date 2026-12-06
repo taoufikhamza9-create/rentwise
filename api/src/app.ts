@@ -5,6 +5,7 @@ import { healthRouter } from "./routes/health";
 import { authRouter } from "./routes/auth";
 import { propertiesRouter } from "./routes/properties";
 import { leasesRouter } from "./routes/leases";
+import { rentsRouter } from "./routes/rents";
 import { HttpError } from "./routes/helpers";
 
 export const app = express();
@@ -18,6 +19,7 @@ app.use(healthRouter);
 app.use(authRouter);
 app.use(propertiesRouter);
 app.use(leasesRouter);
+app.use(rentsRouter);
 
 // Route inconnue : 404 au format d'erreur du projet.
 app.use((_req, res) => {

@@ -17,6 +17,67 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-06 · API loyers et paiements (PR #NUM) · P1
+
+**Objectif** : routes des loyers sur la migration 003 : créer le loyer d'un mois, le lire avec son statut calculé,
+enregistrer les paiements (partiels ou complets) et corriger un loyer. Code écrit par Claude, relu par Rachiid.
+
+**Ce qui a été fait** (`api/src/routes/rents.ts`)
+- `GET /api/rent-periods?status=OVERDUE` (3 rôles) : tous les loyers visibles, filtre facultatif par statut calculé
+  (tableau de bord du personnel, « mes loyers » du locataire).
+- `GET /api/leases/:id/rent-periods` (3 rôles) : historique des loyers d'un bail ; bail invisible → 404.
+- `POST /api/leases/:id/rent-periods` `{ period_month: "AAAA-MM", amount_due?, note? }` (ADMIN, MANAGER) :
+  un mois à la fois. `due_date` = jour `due_day` du bail dans ce mois, `amount_due` = loyer du bail par défaut.
+  409 si le mois existe déjà, s'il est futur, s'il est hors des dates du bail, ou si le bail n'a jamais été activé.
+- `GET /api/rent-periods/:id` (3 rôles) : un loyer et ses paiements.
+- `PATCH /api/rent-periods/:id` `{ amount_due?, note? }` (ADMIN, MANAGER) : correction ; le montant dû ne descend
+  pas sous ce qui est déjà payé (409).
+- `POST /api/rent-periods/:id/payments` `{ amount, paid_on, reference?, note? }` (ADMIN, MANAGER) : 409 si le paiement
+  dépasse le reste à payer, 400 si `paid_on` est dans le futur.
+- `audit()` (helpers d'Anas) accepte aussi `PAYMENT`. Le routeur est branché dans `app.ts`.
+- 13 tests (`api/test/rents.test.ts`) : 10 sur la base de test, dont « un autre utilisateur reçoit 404 » sur chaque
+  route et deux paiements simultanés ; 3 sans base (401/403, id mal formé, validation).
+
+**Fichiers touchés** : `api/src/routes/rents.ts`, `api/src/routes/helpers.ts`, `api/src/app.ts`,
+`api/test/rents.test.ts`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Statut jamais stocké* (décision 3) : toutes les lectures passent par la vue `rent_periods_with_status`.
+  Le filtre `?status=OVERDUE` filtre sur la colonne calculée : un loyer devient « en retard » sans aucune tâche planifiée.
+- *Cloisonnement dans le WHERE* : jointure loyer → bail `l` → logement `u` → bien `p`, puis
+  `PROPERTY_SCOPE OR ($2 = 'TENANT' AND l.tenant_id = $1)`, la même condition que les baux d'Anas.
+  Le loyer d'un autre : 0 ligne, donc 404 (jamais 403 : on ne révèle pas qu'il existe).
+- *Écritures* : `INSERT ... SELECT ... WHERE <filtre>` pour le loyer et le paiement, `UPDATE ... FROM ... WHERE <filtre>`
+  pour la correction. 0 ligne = 404, rien n'est écrit.
+- *Paiement en une transaction* : verrou `SELECT ... FOR UPDATE` sur le loyer, INSERT du paiement,
+  `amount_paid = SUM(payments.amount)`, ligne `audit_logs` (PAYMENT). Si une étape échoue, rien n'est gardé.
+  Le verrou fait passer deux paiements simultanés l'un après l'autre : le second voit le premier et peut être refusé
+  (test « deux paiements en même temps »). Sans verrou, les deux liraient le même reste à payer.
+- *Recalcul par SUM et pas `amount_paid + montant`* : la somme est toujours égale aux paiements réels.
+- *`recorded_by` = `req.user.id`*, jamais le corps : personne ne peut enregistrer un paiement au nom d'un autre.
+- *Comparaison des montants en centimes entiers* : 0,1 + 0,2 ≠ 0,3 en JavaScript ; en centimes, pas d'erreur d'arrondi.
+- *Un mois à la fois, jamais d'avance* (choix de Rachiid, 6 décembre) : la route refuse un mois futur. Pour l'oral :
+  « en production, une tâche planifiée créerait le mois suivant de chaque bail actif ».
+- *Bail EXPIRED accepté* pour la création d'un loyer : on peut encore saisir un ancien mois impayé d'un bail fini.
+  PENDING (jamais confirmé) et TERMINATED sont refusés.
+- *Pas de suppression* de loyer ni de paiement (pas de cascade, migration 003) : un loyer faux se corrige par PATCH.
+- *Audit de la création et de la correction d'un loyer* sous `entity_type = 'LEASE'` (l'id du bail) : la contrainte
+  de la 002 n'accepte que LEASE, PAYMENT, USER, PROPERTY, et un loyer fait partie du bail.
+- *Branche partie de la PR #13* : on réutilise `HttpError`, `inTransaction`, `audit` et la config des tests d'Anas
+  au lieu de les recopier. La PR se réduit toute seule quand la #13 est fusionnée.
+
+**Comment tester**
+- `npm test` dans `api/` (TEST_DATABASE_URL dans le `.env`) : 43 tests, tous OK (testé sur un PostgreSQL 16 local
+  avec les migrations 001 à 003). Sans TEST_DATABASE_URL, les tests de routes sont sautés et les autres passent.
+- À la main (PowerShell, API lancée, jeton d'un ADMIN dans `$t`) :
+  `Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/leases/<id_bail>/rent-periods -Headers @{Authorization="Bearer $t"} -ContentType "application/json" -Body '{"period_month":"2026-11"}'`
+  → loyer créé, `status` = OVERDUE si l'échéance + le délai de grâce sont passés.
+
+**Reste à faire** : loyers et paiements de démo dans `db:seed` ; écrans des loyers (`/manage` et `/portal`) ;
+notifications de retard (P1, Should Have).
+
+---
+
 ## 2026-12-06 · API biens, affectations, logements et baux (PR #13) · P2
 
 **Objectif** : J3 de P2, partie API. Le personnel gère ses biens, leurs gestionnaires, leurs logements et leurs baux ;

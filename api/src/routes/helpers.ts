@@ -106,11 +106,11 @@ export async function inTransaction<T>(work: (client: PoolClient) => Promise<T>)
   }
 }
 
-// CLAUDE.md : toute action sur un bail (ou un bien) écrit une ligne audit_logs, dans la même transaction.
+// CLAUDE.md : toute action sur un bail, un paiement (ou un bien) écrit une ligne audit_logs, dans la même transaction.
 export async function audit(
   client: PoolClient,
   actorId: string,
-  entityType: "LEASE" | "PROPERTY",
+  entityType: "LEASE" | "PAYMENT" | "PROPERTY",
   entityId: string,
   action: string,
   details: Record<string, unknown> = {},
