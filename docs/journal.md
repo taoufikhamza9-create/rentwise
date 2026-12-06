@@ -51,6 +51,8 @@ Modèle d'entrée :
   et si le compte est toujours actif, et donne le rôle à jour.
 - *Déconnexion = oublier le jeton* : pas de route logout dans l'API ; le jeton expire seul au bout de 8 h.
   Rechargement complet vers `/login` pour ne garder aucune donnée de l'utilisateur précédent en mémoire.
+- *API injoignable ou 500 au chargement* (relecture d'Anas) : `AuthGuard` affiche le message et un bouton
+  « Réessayer » au lieu de rester sur « Chargement… » ; en démo, un écran figé ressemble à un plantage.
 - *Un 401 n'importe où renvoie vers `/login`* : jeton expiré après 8 h → on se reconnecte, sans cas particulier par page.
 - *Pas de paramètre « revenir à la page d'avant » après connexion* : plus simple, et évite une redirection
   vers une URL fournie par quelqu'un d'autre.
@@ -70,7 +72,7 @@ Modèle d'entrée :
 - Attendu : `/` renvoie vers `/login` ; mauvais mot de passe → message rouge ; bon mot de passe → « Bonjour … »
   avec le rôle dans l'en-tête ; revenir sur `/login` renvoie vers `/` ; « Se déconnecter » → `/login` et jeton effacé ;
   jeton trafiqué dans le sessionStorage → retour à `/login`.
-- Vérifié le 6 décembre avec Playwright sur un PostgreSQL 16 local (pas Neon) : les 7 cas ci-dessus OK, plus admin et locataire dans deux onglets en même temps, pour
+- Vérifié le 6 décembre avec Playwright sur un PostgreSQL 16 local (pas Neon) : les 7 cas ci-dessus OK, plus admin et locataire dans deux onglets en même temps, API coupée (message + « Réessayer », qui repart une fois l'API relancée), pour
   tenant@ et admin@ ; `npm run build` et `npx eslint src` OK.
 
 **Reste à faire** : Vercel : `NEXT_PUBLIC_API_URL` = URL Railway ; Railway : l'URL Vercel dans `FRONT_URL` (CORS).

@@ -6,13 +6,17 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch, getToken, logout, type User } from "./api";
+import { ApiError, apiFetch, getToken, logout, type User } from "./api";
 
 const AuthContext = createContext<{ user: User; logout: () => void } | null>(null);
 
 export function AuthGuard({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Chaque clic sur « Réessayer » augmente ce compteur, ce qui relance l'effet ci-dessous.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     // Pas de jeton : directement vers /login.
@@ -21,11 +25,34 @@ export function AuthGuard({ children }: { children: ReactNode }) {
       return;
     }
     // Jeton présent : /api/auth/me dit qui on est (et si le jeton est encore valide).
-    // Si 401, apiFetch oublie le jeton et renvoie vers /login.
+    // 401 : apiFetch oublie le jeton et renvoie vers /login.
+    // Autre erreur (API injoignable, 500) : on l'affiche avec « Réessayer », sinon la page resterait
+    // sur « Chargement… » pour toujours.
     apiFetch<{ user: User }>("/api/auth/me")
       .then(({ user }) => setUser(user))
-      .catch(() => {});
-  }, [router]);
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 401) return;
+        setError(err instanceof ApiError ? err.message : "Erreur inattendue");
+      });
+  }, [router, attempt]);
+
+  function retry() {
+    setError(null);
+    setAttempt((n) => n + 1);
+  }
+
+  if (error) {
+    return (
+      <div className="p-8">
+        <p role="alert" className="text-red-600">
+          {error}
+        </p>
+        <button type="button" onClick={retry} className="mt-4 rounded border px-3 py-1 hover:bg-gray-100">
+          Réessayer
+        </button>
+      </div>
+    );
+  }
 
   if (!user) {
     return <p className="p-8 text-gray-500">Chargement…</p>;
