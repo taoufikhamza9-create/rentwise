@@ -1,17 +1,18 @@
 "use client";
 
-// Accueil provisoire (après connexion). Le tableau de bord d'Anas remplacera ce contenu.
+// « / » renvoie chaque utilisateur vers l'espace de son rôle : /portal (TENANT) ou /manage (ADMIN, MANAGER).
 
-import { useAuth } from "@/lib/auth";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { homeFor, useAuth } from "@/lib/auth";
 
 export default function Home() {
   const { user } = useAuth();
-  return (
-    <main className="p-8">
-      <h1 className="text-2xl font-bold">Bonjour {user.fullName}</h1>
-      <p className="mt-2 text-gray-600">
-        Connecté en tant que {user.email} (rôle {user.role}).
-      </p>
-    </main>
-  );
+  const router = useRouter();
+
+  useEffect(() => {
+    router.replace(homeFor(user.role));
+  }, [user.role, router]);
+
+  return null;
 }

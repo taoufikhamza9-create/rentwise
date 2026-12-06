@@ -31,13 +31,20 @@ Modèle d'entrée :
 - `web/src/lib/auth.tsx` : `AuthGuard` (pas de jeton → `/login` ; sinon `GET /api/auth/me`) et le hook `useAuth()`
   qui donne `{ user, logout }` (donc `user.role`).
 - Groupe de routes `app/(app)/` : son layout met la garde et un en-tête (nom, rôle, bouton « Se déconnecter »).
-  Toute page créée dans ce dossier est protégée sans rien ajouter. Accueil provisoire `(app)/page.tsx`.
+  Toute page créée dans ce dossier est protégée sans rien ajouter.
+- Espaces par rôle (option B, choisie par Rachiid le 6 décembre après la question d'Anas) : `/portal` pour TENANT,
+  `/manage` pour ADMIN et MANAGER, chacun avec un layout `RequireRole` ; `/` redirige selon le rôle (`homeFor`).
+  Un rôle qui ouvre l'espace d'un autre est renvoyé vers le sien.
+- Champs JSON en snake_case partout (choix de Rachiid le 6 décembre) : `/api/auth/login` et `/api/auth/me` renvoient
+  `full_name` au lieu de `fullName`, comme la PR #13 d'Anas. Règle ajoutée dans CLAUDE.md avec celle de `/portal` et `/manage`.
 
 **Fichiers touchés** : `web/src/lib/api.ts`, `web/src/lib/auth.tsx`, `web/src/app/login/page.tsx`,
-`web/src/app/(app)/layout.tsx`, `web/src/app/(app)/page.tsx` (ancien `app/page.tsx` déplacé), `docs/journal.md`.
+`web/src/app/(app)/layout.tsx`, `web/src/app/(app)/page.tsx` (ancien `app/page.tsx` déplacé),
+`web/src/app/(app)/portal/`, `web/src/app/(app)/manage/`, `api/src/routes/auth.ts`, `api/test/auth.test.ts`, `CLAUDE.md`, `docs/journal.md`.
 
 **Pour Anas (comment s'en servir)**
-- Nouvelle page protégée : la créer sous `web/src/app/(app)/`, par ex. `(app)/properties/page.tsx` → URL `/properties`.
+- Nouvelle page : sous `web/src/app/(app)/manage/` pour le personnel (ex. `manage/properties/page.tsx` → `/manage/properties`),
+  sous `web/src/app/(app)/portal/` pour le locataire. Le rôle est déjà vérifié par le layout.
 - Dans la page (`"use client"`) : `const { user } = useAuth();` puis `apiFetch<{ ... }>("/api/properties")`.
   Afficher selon le rôle avec `user.role === "TENANT"` etc. Le front ne fait que masquer : la vraie
   vérification reste dans l'API (requireRole + filtre dans le WHERE).
@@ -54,6 +61,9 @@ Modèle d'entrée :
 - *API injoignable ou 500 au chargement* (relecture d'Anas) : `AuthGuard` affiche le message et un bouton
   « Réessayer » au lieu de rester sur « Chargement… » ; en démo, un écran figé ressemble à un plantage.
 - *Un 401 n'importe où renvoie vers `/login`* : jeton expiré après 8 h → on se reconnecte, sans cas particulier par page.
+- *`/portal` et `/manage` plutôt qu'une page `/` qui change selon le rôle* : deux espaces séparés comme dans le
+  cahier des charges (portail locataire, espace bailleur), chaque layout vérifie le rôle une fois pour toutes ses pages.
+- *snake_case* : c'est le nom des colonnes SQL, donc un `SELECT` renvoie déjà le bon nom, sans alias à écrire ni oublier.
 - *Pas de paramètre « revenir à la page d'avant » après connexion* : plus simple, et évite une redirection
   vers une URL fournie par quelqu'un d'autre.
 - *Stockage du jeton : sessionStorage* (option B, choisie par Rachiid le 6 décembre) :
@@ -69,10 +79,10 @@ Modèle d'entrée :
 - Dans `api/` : `npm run dev` (port 4000, comptes créés par `npm run db:seed`).
 - Dans `web/` : `npm run dev`, ouvrir http://localhost:3000. L'URL de l'API vient de `NEXT_PUBLIC_API_URL`
   (fichier `web/.env.local`, Next ne lit pas le `.env` de la racine) ; sans elle, `http://localhost:4000`.
-- Attendu : `/` renvoie vers `/login` ; mauvais mot de passe → message rouge ; bon mot de passe → « Bonjour … »
+- Attendu : `/` renvoie vers `/login` ; mauvais mot de passe → message rouge ; bon mot de passe → `/portal` ou `/manage` selon le rôle, « Bonjour … »
   avec le rôle dans l'en-tête ; revenir sur `/login` renvoie vers `/` ; « Se déconnecter » → `/login` et jeton effacé ;
   jeton trafiqué dans le sessionStorage → retour à `/login`.
-- Vérifié le 6 décembre avec Playwright sur un PostgreSQL 16 local (pas Neon) : les 7 cas ci-dessus OK, plus admin et locataire dans deux onglets en même temps, API coupée (message + « Réessayer », qui repart une fois l'API relancée), pour
+- Vérifié le 6 décembre avec Playwright sur un PostgreSQL 16 local (pas Neon) : les 7 cas ci-dessus OK, plus admin et locataire dans deux onglets en même temps, API coupée (message + « Réessayer », qui repart une fois l'API relancée), redirection selon le rôle (tenant → /portal, admin et manager → /manage, et renvoi vers son espace si on ouvre celui d'un autre rôle), `npm test` dans `api/` (13 tests), pour
   tenant@ et admin@ ; `npm run build` et `npx eslint src` OK.
 
 **Reste à faire** : Vercel : `NEXT_PUBLIC_API_URL` = URL Railway ; Railway : l'URL Vercel dans `FRONT_URL` (CORS).

@@ -6,7 +6,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ApiError, apiFetch, getToken, logout, type User } from "./api";
+import { ApiError, apiFetch, getToken, logout, type Role, type User } from "./api";
 
 const AuthContext = createContext<{ user: User; logout: () => void } | null>(null);
 
@@ -65,4 +65,24 @@ export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth doit être utilisé dans une page du groupe (app)");
   return ctx;
+}
+
+// Page d'accueil de chaque rôle : le locataire a son portail, le personnel son espace de gestion.
+export function homeFor(role: Role): string {
+  return role === "TENANT" ? "/portal" : "/manage";
+}
+
+// Réservé à certains rôles (dans le layout de /portal et de /manage).
+// Un autre rôle est renvoyé vers son propre espace. Ce n'est que de l'affichage :
+// l'API vérifie de toute façon le rôle (requireRole) et la propriété des données.
+export function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
+  const { user } = useAuth();
+  const router = useRouter();
+  const allowed = roles.includes(user.role);
+
+  useEffect(() => {
+    if (!allowed) router.replace(homeFor(user.role));
+  }, [allowed, user.role, router]);
+
+  return allowed ? <>{children}</> : null;
 }

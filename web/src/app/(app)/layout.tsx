@@ -15,7 +15,7 @@ function Header() {
       <span className="text-lg font-bold">RentWise</span>
       <div className="flex items-center gap-4 text-sm">
         <span>
-          {user.fullName} · {ROLE_LABELS[user.role]}
+          {user.full_name} · {ROLE_LABELS[user.role]}
         </span>
         <button type="button" onClick={logout} className="rounded border px-3 py-1 hover:bg-gray-100">
           Se déconnecter

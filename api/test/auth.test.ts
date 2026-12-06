@@ -42,7 +42,7 @@ test("login correct : renvoie un jeton de 8 h et l'utilisateur sans son hash", a
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.deepEqual(body.user, {
-    id: user.id, email: user.email, fullName: user.full_name, role: "TENANT",
+    id: user.id, email: user.email, full_name: user.full_name, role: "TENANT",
   });
   const payload = jwt.decode(body.token) as jwt.JwtPayload;
   assert.equal(payload.sub, user.id);
