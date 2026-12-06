@@ -42,6 +42,8 @@ enregistrer les paiements (partiels ou complets) et corriger un loyer. Code écr
 `api/test/rents.test.ts`, `docs/journal.md`.
 
 **Choix et justification (pour l'oral)**
+(Les 4 règles de refus — mois futur, bail EXPIRED accepté / PENDING et TERMINATED refusés, paiement au-delà du reste,
+`paid_on` futur — validées par Rachiid le 6 décembre 2026.)
 - *Statut jamais stocké* (décision 3) : toutes les lectures passent par la vue `rent_periods_with_status`.
   Le filtre `?status=OVERDUE` filtre sur la colonne calculée : un loyer devient « en retard » sans aucune tâche planifiée.
 - *Cloisonnement dans le WHERE* : jointure loyer → bail `l` → logement `u` → bien `p`, puis
