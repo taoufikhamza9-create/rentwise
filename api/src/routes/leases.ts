@@ -30,7 +30,8 @@ export const leasesRouter = Router();
 // Un id d'URL mal formé : 404 avant toute requête SQL (PR #15).
 leasesRouter.param("id", validateId);
 
-const staff = requireRole("ADMIN", "MANAGER");
+// Écritures sur les baux : ADMIN seulement (doc du J1). Le MANAGER garde la lecture.
+const adminOnly = requireRole("ADMIN");
 const everyone = requireRole("ADMIN", "MANAGER", "TENANT");
 
 // Personnel par le bien, locataire par son bail. Une seule condition pour les trois rôles.
@@ -76,7 +77,7 @@ leasesRouter.get("/api/leases/:id", requireAuth, everyone, async (req, res) => {
 // POST /api/leases  { unit_id, tenant_id, start_date, end_date, monthly_rent, due_day, grace_days?, notes? }
 // Créé en PENDING (« créé, pas encore confirmé »). INSERT ... SELECT : le logement doit être dans un bien
 // de l'appelant et tenant_id doit être un locataire actif, sinon 404 et rien n'est créé.
-leasesRouter.post("/api/leases", requireAuth, staff, async (req, res) => {
+leasesRouter.post("/api/leases", requireAuth, adminOnly, async (req, res) => {
   const body = readBody(req);
   const unitId = id(body, "unit_id", "Logement");
   const tenantId = id(body, "tenant_id", "Locataire");
@@ -138,7 +139,7 @@ const conflict = (message: string) => new HttpError(409, "CONFLICT", message);
 // Dans une transaction : l'ancien bail ACTIVE du logement dont la date de fin est passée devient EXPIRED
 // (l'index one_active_lease_per_unit porte sur la colonne stockée), puis le nouveau devient ACTIVE.
 // Un ancien bail encore en cours n'est jamais expiré à sa place : 409, il faut d'abord le résilier.
-leasesRouter.post("/api/leases/:id/activate", requireAuth, staff, async (req, res) => {
+leasesRouter.post("/api/leases/:id/activate", requireAuth, adminOnly, async (req, res) => {
   const user = req.user!;
   await inTransaction(async (client) => {
     const lease = await lockLease(client, user, req.params.id as string);
@@ -170,7 +171,7 @@ leasesRouter.post("/api/leases/:id/activate", requireAuth, staff, async (req, re
 
 // POST /api/leases/:id/terminate : résiliation d'un bail en attente ou en cours (ADMIN ou MANAGER).
 // Un bail déjà terminé (EXPIRED, TERMINATED, ou date de fin passée) ne change plus : 409.
-leasesRouter.post("/api/leases/:id/terminate", requireAuth, staff, async (req, res) => {
+leasesRouter.post("/api/leases/:id/terminate", requireAuth, adminOnly, async (req, res) => {
   const user = req.user!;
   await inTransaction(async (client) => {
     const lease = await lockLease(client, user, req.params.id as string);

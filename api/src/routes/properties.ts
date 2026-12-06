@@ -148,7 +148,7 @@ propertiesRouter.delete("/api/properties/:id/managers/:userId", requireAuth, adm
 });
 
 // POST /api/properties/:id/units  { label, floor? } : ADMIN ou MANAGER du bien ajoute un logement.
-propertiesRouter.post("/api/properties/:id/units", requireAuth, staff, async (req, res) => {
+propertiesRouter.post("/api/properties/:id/units", requireAuth, adminOnly, async (req, res) => {
   const body = readBody(req);
   const label = text(body, "label", 50);
   const floor = body.floor === undefined || body.floor === null ? null : integer(body, "floor", -5, 200);
