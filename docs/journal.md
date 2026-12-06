@@ -29,7 +29,7 @@ Modèle d'entrée :
 **Fichiers touchés** : `api/src/middleware/validateId.ts`, `api/test/validateId.test.ts`, `CLAUDE.md`, `docs/journal.md`.
 
 **Choix et justification (pour l'oral)**
-- Option A choisie par Rachiid le 6 décembre : contrôle **avant** le SQL, dans un middleware, plutôt que B (attraper l'erreur 22P02 dans le gestionnaire d'erreurs de `app.ts`). On refuse une entrée invalide à l'entrée, sans aller jusqu'à la base, et un id faux dans le corps reste une erreur 400 distincte.
+- Option A choisie par Rachiid le 6 décembre : contrôle **avant** le SQL, dans un middleware, plutôt que B (attraper l'erreur 22P02 dans le gestionnaire d'erreurs de `app.ts`). On refuse une entrée invalide à l'entrée, sans aller jusqu'à la base, et on ne dépend pas d'un code d'erreur PostgreSQL. Un id venu du corps (property_id, unit_id…) est vérifié comme celui de l'URL (CLAUDE.md) : mal formé, il donne aussi 404.
 - Regex et pas Zod : aucune nouvelle dépendance, une ligne qu'on peut lire à l'oral.
 - 404 et pas 400 : même réponse que « n'existe pas » ou « pas à vous », on ne révèle rien.
 - `router.param("id", …)` : une ligne par routeur couvre toutes ses routes en `/:id`. Il s'exécute avant les middlewares de la route : un id mal formé donne 404 même sans jeton, ce qui ne révèle rien non plus.
