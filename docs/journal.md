@@ -54,11 +54,13 @@ Modèle d'entrée :
 - *Un 401 n'importe où renvoie vers `/login`* : jeton expiré après 8 h → on se reconnecte, sans cas particulier par page.
 - *Pas de paramètre « revenir à la page d'avant » après connexion* : plus simple, et évite une redirection
   vers une URL fournie par quelqu'un d'autre.
-- *Stockage du jeton : localStorage* (choix provisoire, à trancher, voir la PR) :
-  - A, localStorage : la session survit à la fermeture de l'onglet et est partagée entre onglets ; lisible par
-    un script injecté (XSS) jusqu'à l'expiration.
-  - B, sessionStorage : effacé à la fermeture de l'onglet, chaque onglet se reconnecte ; même exposition XSS
-    pendant que l'onglet est ouvert. Passer de A à B = changer 3 lignes dans `api.ts`.
+- *Stockage du jeton : sessionStorage* (option B, choisie par Rachiid le 6 décembre) :
+  - A, localStorage (écartée) : la session survit à la fermeture de l'onglet et est partagée entre onglets ;
+    le jeton reste sur le PC jusqu'à 8 h.
+  - B, sessionStorage (retenue) : effacé à la fermeture de l'onglet, chaque onglet a sa session. Un peu plus sûr
+    (fenêtre d'exposition plus courte, utile sur un PC partagé) et pratique en démo : admin et locataire côte à côte.
+  Face au XSS, les deux sont aussi exposées : un script injecté lit l'une comme l'autre. La solution « pro »
+  (jeton court en mémoire + refresh token en cookie httpOnly) est celle de la ligne « en production » de la décision n° 2.
   Dans les deux cas : jamais de `dangerouslySetInnerHTML` (React échappe le texte affiché).
 
 **Comment tester**
@@ -67,12 +69,12 @@ Modèle d'entrée :
   (fichier `web/.env.local`, Next ne lit pas le `.env` de la racine) ; sans elle, `http://localhost:4000`.
 - Attendu : `/` renvoie vers `/login` ; mauvais mot de passe → message rouge ; bon mot de passe → « Bonjour … »
   avec le rôle dans l'en-tête ; revenir sur `/login` renvoie vers `/` ; « Se déconnecter » → `/login` et jeton effacé ;
-  jeton trafiqué dans le localStorage → retour à `/login`.
-- Vérifié le 6 décembre avec Playwright sur un PostgreSQL 16 local (pas Neon) : les 7 cas ci-dessus OK pour
+  jeton trafiqué dans le sessionStorage → retour à `/login`.
+- Vérifié le 6 décembre avec Playwright sur un PostgreSQL 16 local (pas Neon) : les 7 cas ci-dessus OK, plus admin et locataire dans deux onglets en même temps, pour
   tenant@ et admin@ ; `npm run build` et `npx eslint src` OK.
 
 **Reste à faire** : Vercel : `NEXT_PUBLIC_API_URL` = URL Railway ; Railway : l'URL Vercel dans `FRONT_URL` (CORS).
-Trancher A/B pour le stockage du jeton. Pages d'Anas sous `(app)/`.
+Pages d'Anas sous `(app)/`.
 
 
 ---

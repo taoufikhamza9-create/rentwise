@@ -14,19 +14,20 @@ export interface User {
 
 // ----- Jeton -----
 // Décision n° 2 (3 décembre) : un seul JWT de 8 h, stocké côté front, sans refresh token.
-// Stocké dans localStorage sous cette clé. Toujours passer par ces 3 fonctions.
+// Stocké dans sessionStorage (choix B, 6 décembre) : effacé à la fermeture de l'onglet, et chaque onglet
+// a sa propre session (on peut montrer admin et locataire côte à côte). Toujours passer par ces 3 fonctions.
 const TOKEN_KEY = "rentwise_token";
 
 export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return sessionStorage.getItem(TOKEN_KEY);
 }
 
 export function setToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token);
+  sessionStorage.setItem(TOKEN_KEY, token);
 }
 
 export function clearToken(): void {
-  localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
 }
 
 // ----- Erreurs -----
