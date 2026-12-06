@@ -130,7 +130,19 @@ test("id mal formé dans le corps : 404, jamais 500", async () => {
   assert.equal(res.status, 404);
 });
 
-test.todo("id d'URL mal formé : 404 (middleware partagé sur :id, P1)");
+test("id d'URL mal formé : 404, jamais 500 (validateId)", async () => {
+  for (const path of [
+    "/api/properties/abc",
+    "/api/leases/abc",
+    "/api/leases/abc/activate",
+    `/api/properties/${someAdmin.id}/managers/abc`,
+  ]) {
+    const method = path.endsWith("activate") ? "POST" : path.includes("managers") ? "DELETE" : "GET";
+    const res = await api(method, path, someAdmin);
+    assert.equal(res.status, 404, path);
+    assert.equal((await res.json()).error.code, "NOT_FOUND");
+  }
+});
 
 // --- Biens ------------------------------------------------------------------------
 

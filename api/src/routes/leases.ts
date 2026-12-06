@@ -5,6 +5,7 @@ import { requireAuth } from "../auth/requireAuth";
 import { requireRole } from "../auth/requireRole";
 import { PROPERTY_SCOPE, scopeParams } from "../auth/scope";
 import type { AuthUser } from "../auth/jwt";
+import { validateId } from "../middleware/validateId";
 import {
   HttpError,
   amount,
@@ -25,6 +26,9 @@ import {
 //   Locataire (choix A) : bail visible si l.tenant_id = $1, tous ses baux, historique compris.
 // - Toute action sur un bail écrit audit_logs dans la même transaction.
 export const leasesRouter = Router();
+
+// Un id d'URL mal formé : 404 avant toute requête SQL (PR #15).
+leasesRouter.param("id", validateId);
 
 const staff = requireRole("ADMIN", "MANAGER");
 const everyone = requireRole("ADMIN", "MANAGER", "TENANT");

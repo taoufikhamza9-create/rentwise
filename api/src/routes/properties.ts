@@ -3,6 +3,7 @@ import { pool } from "../db";
 import { requireAuth } from "../auth/requireAuth";
 import { requireRole } from "../auth/requireRole";
 import { PROPERTY_SCOPE, scopeParams } from "../auth/scope";
+import { validateId } from "../middleware/validateId";
 import { HttpError, audit, id, inTransaction, integer, notFound, optionalText, pgCode, readBody, text } from "./helpers";
 
 // Biens, affectation des gestionnaires et logements (J3, P2).
@@ -10,6 +11,10 @@ import { HttpError, audit, id, inTransaction, integer, notFound, optionalText, p
 // les paramètres de la route commencent à $3. Aucune ligne = 404.
 // TENANT n'a pas accès aux biens (choix A) : il lit ses baux (routes leases).
 export const propertiesRouter = Router();
+
+// Un id d'URL mal formé : 404 avant toute requête SQL (PR #15).
+propertiesRouter.param("id", validateId);
+propertiesRouter.param("userId", validateId);
 
 const staff = requireRole("ADMIN", "MANAGER");
 const adminOnly = requireRole("ADMIN");
