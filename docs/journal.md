@@ -17,6 +17,30 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-06 · Middleware :id UUID (PR #15) · P1
+
+**Objectif** : qu'un `:id` d'URL mal formé (`/api/properties/abc`) renvoie 404 et jamais 500. Sans contrôle, PostgreSQL lève l'erreur 22P02 (« invalid input syntax for type uuid ») et la route plante.
+
+**Ce qui a été fait** (code écrit par Rachiid)
+- `api/src/middleware/validateId.ts` : `validateId`, un gestionnaire `router.param` qui teste l'id avec une regex UUID ; mal formé → 404 `NOT_FOUND`, sinon `next()`.
+- `api/test/validateId.test.ts` : 3 tests (id « abc » → 404, UUID valide → 200, tentative d'injection `1' OR 1=1` → 404).
+- `CLAUDE.md` : comment brancher le middleware dans un routeur.
+
+**Fichiers touchés** : `api/src/middleware/validateId.ts`, `api/test/validateId.test.ts`, `CLAUDE.md`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- Option A choisie par Rachiid le 6 décembre : contrôle **avant** le SQL, dans un middleware, plutôt que B (attraper l'erreur 22P02 dans le gestionnaire d'erreurs de `app.ts`). On refuse une entrée invalide à l'entrée, sans aller jusqu'à la base, et on ne dépend pas d'un code d'erreur PostgreSQL. Un id venu du corps (property_id, unit_id…) est vérifié comme celui de l'URL (CLAUDE.md) : mal formé, il donne aussi 404.
+- Regex et pas Zod : aucune nouvelle dépendance, une ligne qu'on peut lire à l'oral.
+- 404 et pas 400 : même réponse que « n'existe pas » ou « pas à vous », on ne révèle rien.
+- `router.param("id", …)` : une ligne par routeur couvre toutes ses routes en `/:id`. Il s'exécute avant les middlewares de la route : un id mal formé donne 404 même sans jeton, ce qui ne révèle rien non plus.
+- Ce n'est pas la protection contre l'injection SQL : celle-ci vient des requêtes paramétrées ($1, $2). Le middleware évite seulement le 500.
+
+**Comment tester** : dans `api/`, `npm test` → 16 tests OK (dont les 3 nouveaux). `npm run build` sans erreur.
+
+**Reste à faire** : brancher `router.param("id", validateId)` dans chaque routeur à sa création (biens, logements, baux pour Anas ; loyers, tickets pour Rachiid).
+
+---
+
 ## 2026-12-06 · Page de connexion du front (PR #14) · P1
 
 **Objectif** : se connecter depuis le front et donner à Anas (P2) de quoi construire ses pages
