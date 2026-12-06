@@ -17,7 +17,7 @@ Modèle d'entrée :
 
 ---
 
-## 2026-12-06 · Écrans biens, logements, baux, page « mon bail » et bandeau d'urgence (PR #16) · P2
+## 2026-12-06 · Écrans biens, logements, baux, page « mon bail » et bandeau d'urgence (PR #17) · P2
 
 **Objectif** : J3 de P2, partie écrans (sur l'API de la PR #13), et le bandeau d'urgence du J5.
 
