@@ -56,6 +56,8 @@ Tranchées par l'équipe. Ne pas les rediscuter ni proposer d'alternative sans q
   Logements et baux font la jointure vers properties p pour réutiliser la même condition.
 - Un :id d'URL qui n'est pas un UUID valide renvoie 404, jamais 500 (PostgreSQL lève sinon l'erreur 22P02).
   Contrôle fait par un middleware partagé sur :id (P1), pas répété dans chaque route.
+  Chaque routeur fait router.param("id", validateId) (api/src/middleware/validateId.ts). Le paramètre d'URL
+  s'appelle toujours :id (pas :propertyId) ; un autre id d'URL (ex. :unitId) s'ajoute avec router.param("unitId", validateId).
 - Tests de routes : sur une branche Neon séparée (TEST_DATABASE_URL), jamais sur la base de la démo.
 - Les passages de statut de ticket sont définis dans api/src/tickets/ticketTransitions.ts et nulle part ailleurs.
 - Tout passage de statut écrit une ligne ticket_events. Toute action sur bail ou paiement écrit audit_logs.
