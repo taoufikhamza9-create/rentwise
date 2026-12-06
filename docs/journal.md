@@ -17,7 +17,7 @@ Modèle d'entrée :
 
 ---
 
-## 2026-12-06 · API loyers et paiements (PR #NUM) · P1
+## 2026-12-06 · API loyers et paiements (PR #18) · P1
 
 **Objectif** : routes des loyers sur la migration 003 : créer le loyer d'un mois, le lire avec son statut calculé,
 enregistrer les paiements (partiels ou complets) et corriger un loyer. Code écrit par Claude, relu par Rachiid.
