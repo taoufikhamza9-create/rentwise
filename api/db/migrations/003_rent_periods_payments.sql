@@ -6,11 +6,15 @@ CREATE TYPE rent_status AS ENUM ('UPCOMING', 'DUE', 'PAID', 'PARTIALLY_PAID', 'O
 
 -- Un loyer par bail et par mois.
 -- Pas de colonne status (décision 3 du 3 décembre 2026) : il se calcule à la lecture, dans la vue plus bas.
+-- Pas de ON DELETE CASCADE ici ni sur payments (option A, Rachiid le 6 décembre 2026, après la relecture d'Anas) :
+-- supprimer un bail ou une période qui a des paiements est refusé par la base. L'historique d'argent ne
+-- disparaît jamais par accident ; une période fausse se corrige (PATCH), elle ne se supprime pas.
 -- amount_paid = somme des payments de la période : la route qui enregistre un paiement fait l'INSERT
--- dans payments ET recalcule amount_paid dans la même transaction (avec une ligne audit_logs).
+-- dans payments ET recalcule amount_paid dans la même transaction (avec une ligne audit_logs),
+-- après avoir verrouillé la période (SELECT ... FOR UPDATE) pour que deux paiements simultanés ne faussent pas la somme.
 CREATE TABLE rent_periods (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  lease_id     uuid NOT NULL REFERENCES leases(id) ON DELETE CASCADE,
+  lease_id     uuid NOT NULL REFERENCES leases(id),
   period_month date NOT NULL CHECK (EXTRACT(DAY FROM period_month) = 1),   -- 1er jour du mois
   due_date     date NOT NULL,
   amount_due   numeric(10,2) NOT NULL CHECK (amount_due > 0),
@@ -24,7 +28,7 @@ CREATE TABLE rent_periods (
 -- recorded_by vient de req.user.id, jamais du corps de la requête.
 CREATE TABLE payments (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  rent_period_id uuid NOT NULL REFERENCES rent_periods(id) ON DELETE CASCADE,
+  rent_period_id uuid NOT NULL REFERENCES rent_periods(id),
   amount         numeric(10,2) NOT NULL CHECK (amount > 0),
   paid_on        date NOT NULL,
   reference      text,                  -- ex. numéro de virement
