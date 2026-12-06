@@ -59,6 +59,8 @@ Tranchées par l'équipe. Ne pas les rediscuter ni proposer d'alternative sans q
   Chaque routeur fait router.param("id", validateId) (api/src/middleware/validateId.ts). Le paramètre d'URL
   s'appelle toujours :id (pas :propertyId) ; un autre id d'URL (ex. :unitId) s'ajoute avec router.param("unitId", validateId).
 - Tests de routes : sur une branche Neon séparée (TEST_DATABASE_URL), jamais sur la base de la démo.
+- Loyers : une rent_periods se crée un mois à la fois par ADMIN ou MANAGER (POST /api/leases/:id/rent-periods), jamais d'avance
+  ni à l'activation du bail. Pas de ON DELETE CASCADE sur rent_periods ni payments. Choix de Rachiid, 6 décembre 2026.
 - Les passages de statut de ticket sont définis dans api/src/tickets/ticketTransitions.ts et nulle part ailleurs.
 - Tout passage de statut écrit une ligne ticket_events. Toute action sur bail ou paiement écrit audit_logs.
 - Le front n'appelle jamais Flask. Seul l'API l'appelle, avec X-Internal-Key.
