@@ -17,7 +17,7 @@ Modèle d'entrée :
 
 ---
 
-## 2026-12-06 · Middleware :id UUID (PR à venir) · P1
+## 2026-12-06 · Middleware :id UUID (PR #15) · P1
 
 **Objectif** : qu'un `:id` d'URL mal formé (`/api/properties/abc`) renvoie 404 et jamais 500. Sans contrôle, PostgreSQL lève l'erreur 22P02 (« invalid input syntax for type uuid ») et la route plante.
 
