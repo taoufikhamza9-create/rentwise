@@ -93,6 +93,13 @@ Sans TEST_DATABASE_URL, les 11 tests de routes sont sautés et les autres passen
 **Reste à faire** : listes des gestionnaires et des locataires pour les formulaires ; écrans de gestion sous
 `/manage` et page « mon bail » sous `/portal` (PR suivante).
 
+**Après la relecture de P1**
+- Rôles alignés sur le doc du J1 : ajouter un logement et créer, activer ou résilier un bail = ADMIN seulement
+  (`adminOnly` au lieu de `staff`). Le MANAGER garde la lecture (biens, logements, baux de ses biens affectés).
+- Tests adaptés : les écritures passent par l'ADMIN propriétaire, et un MANAGER reçoit 403. Nouveau test sans base :
+  MANAGER sur les 4 routes d'écriture → 403 `FORBIDDEN`. `npm test` : 32 tests, tous passent (base de test comprise).
+- Prochaine PR : PATCH des logements et des baux, filtre `?status` sur la liste des baux.
+
 ---
 
 ## 2026-12-06 · Migration 003 : loyers et paiements (PR #16) · P1
