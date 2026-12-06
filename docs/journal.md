@@ -17,6 +17,39 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-06 · Migration 003 : loyers et paiements (PR #16) · P1
+
+**Objectif** : créer les tables des loyers pour écrire ensuite les routes des loyers (P1) : un loyer par bail et par mois, les paiements, et le statut calculé à la lecture (décision 3).
+
+**Ce qui a été fait**
+- `api/db/migrations/003_rent_periods_payments.sql`, copié du doc du J1 :
+  - type `rent_status` (UPCOMING, DUE, PAID, PARTIALLY_PAID, OVERDUE), utilisé seulement par la vue ;
+  - table `rent_periods` (lease_id, period_month, due_date, amount_due, amount_paid, note), `UNIQUE (lease_id, period_month)`, **sans colonne status** ;
+  - table `payments` (rent_period_id, amount, paid_on, reference, note, recorded_by) + index sur rent_period_id ;
+  - vue `rent_periods_with_status` qui ajoute la colonne `status`.
+- Ajouts au doc du J1 (même esprit que la 002) : CHECK `amount_due > 0`, `amount_paid >= 0`, `period_month` = 1er du mois ; colonne `note` sur rent_periods (le doc prévoit « PATCH : correction du montant dû ou de la note » mais la table n'avait pas de colonne note).
+
+**Fichiers touchés** : `api/db/migrations/003_rent_periods_payments.sql`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- Statut jamais stocké (décision 3) : la vue le recalcule à chaque lecture avec `CURRENT_DATE`. Pas de tâche planifiée qui pourrait ne pas tourner : l'écran est juste tous les jours, même le jour de la démo.
+- Ordre des règles dans le CASE (le premier vrai gagne) : PAID (tout payé) → OVERDUE (date du jour > due_date + grace_days et pas tout payé, même avec un acompte) → PARTIALLY_PAID (acompte, encore dans le délai) → DUE (échéance atteinte, rien payé) → UPCOMING. Le dernier jour de grâce est encore DUE ; le lendemain, OVERDUE.
+- `grace_days` vient du bail (jointure dans la vue) : changer le délai d'un bail change le statut de tous ses loyers, sans rien recopier.
+- `amount_paid` est stocké (doc du J1) pour que la vue reste simple. Règle pour la route des paiements : INSERT dans payments puis `amount_paid = SUM(payments.amount)` dans la **même transaction**, avec une ligne audit_logs (entity_type PAYMENT).
+- `UNIQUE (lease_id, period_month)` : impossible de créer deux fois le loyer de décembre pour le même bail.
+- Pas de `ON DELETE CASCADE` sur rent_periods ni payments (option A, choisie par Rachiid le 6 décembre après la relecture d'Anas) : supprimer un bail ou une période qui a des paiements est refusé par la base, comme les baux dans la 002. L'historique d'argent ne disparaît jamais sans trace ; une période fausse se corrige par PATCH. Option B écartée : garder les cascades (suppression simple, mais perte silencieuse des paiements).
+- Paiements simultanés (remarque d'Anas) : la route verrouille la période (`SELECT ... FOR UPDATE`) avant l'INSERT et le recalcul de la somme.
+- Création des loyers (option A, choisie par Rachiid le 6 décembre après la question d'Anas) : un mois à la fois, par ADMIN ou MANAGER, avec `POST /api/leases/:id/rent-periods` (doc du J1). Aucun mois futur n'existe, donc une résiliation ne laisse pas de faux OVERDUE. Le seed crée quelques mois pour la démo. Pour l'oral : « en production, une tâche planifiée créerait le mois suivant de chaque bail actif ». Option B écartée : tous les mois créés à l'activation du bail (automatique, mais il faut supprimer les mois futurs à la résiliation, et ça touche la route d'Anas).
+- Montants en `numeric(10,2)` et pas en float : pas d'erreur d'arrondi sur de l'argent.
+
+**Comment tester**
+- Testé sur un PostgreSQL 16 local : 001 → 003 appliquées, relance = « déjà appliquée » ; les 5 statuts sortent comme attendu (dont OVERDUE avec acompte et PAID en retard) ; le dernier jour de grâce donne DUE ; doublon de mois, period_month au 15, amount_due = 0 et paiement de 0 sont refusés ; INSERT payment + recalcul passe de DUE à PARTIALLY_PAID.
+- Chez soi, dans `api/` : `npm run migrate` → « appliquée : 003_rent_periods_payments.sql ».
+
+**Reste à faire** : routes des loyers (`GET/POST /api/leases/:id/rent-periods`, `POST /api/rent-periods/:id/payments`, `PATCH /api/rent-periods/:id`) avec cloisonnement et test 404 ; loyers de démo dans `db:seed`.
+
+---
+
 ## 2026-12-06 · Middleware :id UUID (PR #15) · P1
 
 **Objectif** : qu'un `:id` d'URL mal formé (`/api/properties/abc`) renvoie 404 et jamais 500. Sans contrôle, PostgreSQL lève l'erreur 22P02 (« invalid input syntax for type uuid ») et la route plante.
