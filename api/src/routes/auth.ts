@@ -49,7 +49,7 @@ authRouter.post("/api/auth/login", async (req, res) => {
 
   res.json({
     token: signToken({ id: user.id, role: user.role }),
-    user: { id: user.id, email: user.email, fullName: user.full_name, role: user.role },
+    user: { id: user.id, email: user.email, full_name: user.full_name, role: user.role },
   });
 });
 
@@ -67,5 +67,5 @@ authRouter.get("/api/auth/me", requireAuth, async (req, res) => {
     });
     return;
   }
-  res.json({ user: { id: user.id, email: user.email, fullName: user.full_name, role: user.role } });
+  res.json({ user: { id: user.id, email: user.email, full_name: user.full_name, role: user.role } });
 });
