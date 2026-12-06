@@ -39,13 +39,14 @@ Modèle d'entrée :
 - `UNIQUE (lease_id, period_month)` : impossible de créer deux fois le loyer de décembre pour le même bail.
 - Pas de `ON DELETE CASCADE` sur rent_periods ni payments (option A, choisie par Rachiid le 6 décembre après la relecture d'Anas) : supprimer un bail ou une période qui a des paiements est refusé par la base, comme les baux dans la 002. L'historique d'argent ne disparaît jamais sans trace ; une période fausse se corrige par PATCH. Option B écartée : garder les cascades (suppression simple, mais perte silencieuse des paiements).
 - Paiements simultanés (remarque d'Anas) : la route verrouille la période (`SELECT ... FOR UPDATE`) avant l'INSERT et le recalcul de la somme.
+- Création des loyers (option A, choisie par Rachiid le 6 décembre après la question d'Anas) : un mois à la fois, par ADMIN ou MANAGER, avec `POST /api/leases/:id/rent-periods` (doc du J1). Aucun mois futur n'existe, donc une résiliation ne laisse pas de faux OVERDUE. Le seed crée quelques mois pour la démo. Pour l'oral : « en production, une tâche planifiée créerait le mois suivant de chaque bail actif ». Option B écartée : tous les mois créés à l'activation du bail (automatique, mais il faut supprimer les mois futurs à la résiliation, et ça touche la route d'Anas).
 - Montants en `numeric(10,2)` et pas en float : pas d'erreur d'arrondi sur de l'argent.
 
 **Comment tester**
 - Testé sur un PostgreSQL 16 local : 001 → 003 appliquées, relance = « déjà appliquée » ; les 5 statuts sortent comme attendu (dont OVERDUE avec acompte et PAID en retard) ; le dernier jour de grâce donne DUE ; doublon de mois, period_month au 15, amount_due = 0 et paiement de 0 sont refusés ; INSERT payment + recalcul passe de DUE à PARTIALLY_PAID.
 - Chez soi, dans `api/` : `npm run migrate` → « appliquée : 003_rent_periods_payments.sql ».
 
-**Reste à faire** : routes des loyers (`GET/POST /api/leases/:id/rent-periods`, `POST /api/rent-periods/:id/payments`, `PATCH /api/rent-periods/:id`) avec cloisonnement et test 404 ; loyers de démo dans `db:seed` ; décider qui crée les rent_periods et quand (un mois à la fois ou tous à l'activation du bail) et le sort des mois futurs à la résiliation.
+**Reste à faire** : routes des loyers (`GET/POST /api/leases/:id/rent-periods`, `POST /api/rent-periods/:id/payments`, `PATCH /api/rent-periods/:id`) avec cloisonnement et test 404 ; loyers de démo dans `db:seed`.
 
 ---
 
