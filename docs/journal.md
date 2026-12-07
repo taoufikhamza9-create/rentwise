@@ -78,7 +78,36 @@ ci-dessus et vérifier ce que chacun voit. Testé en local sur PostgreSQL 16 (ba
 deux lancements, mêmes comptes de lignes ; `GET /api/tickets` et `GET /api/rent-periods` donnent bien 6/5/3 tickets
 et 18/11/5 loyers selon le compte ; le locataire de démo peut encore créer un ticket (un seul bail actif).
 
-**Reste à faire** : messages de suivi et notifications de démo (quand leurs tables existeront).
+*Relecture d'Anas* : la note du ticket du four ne parle plus de disjoncteur (le filet de sécurité de la checklist interdit
+de dire au locataire d'y toucher). Si le locataire de démo a déjà un autre bail actif (données de test saisies à la main),
+le seed s'arrête avec un message qui nomme les baux trouvés, et rien n'est écrit.
+
+**Reste à faire** : messages de suivi et notifications de démo (quand leurs tables existeront) ; avant le seed sur la base
+de démo, appliquer la 004 (`npm run migrate`) et traiter le bail de test actif de `tenant@example.com` (choix en cours).
+
+---
+
+## 2026-12-07 · Gravité : l'IA peut classer LOW quand aucun danger n'est trouvé (PR #21) · P1
+
+**Objectif** : suite de la relecture d'Anas sur la PR #20. Avec max(IA, règles), le défaut des règles (MEDIUM, sauf GENERAL)
+empêchait l'IA de classer un petit problème en LOW : l'IA ne servait à rien sous MEDIUM. Rachiid a choisi l'option B.
+
+**Ce qui a été fait**
+- `severityFromRules` renvoie aussi `matched` : au moins un mot-clé trouvé.
+- `assessSeverity` (`api/src/ai/client.ts`) : si l'IA répond et qu'aucun mot-clé n'est trouvé, sa gravité est gardée telle quelle.
+  Si un mot-clé est trouvé, on garde le max des deux, comme avant. Si l'IA ne répond pas, le repli complet est utilisé, défaut compris.
+- 2 tests : « joint de douche noirci » → LOW de l'IA gardé (MEDIUM sans l'IA) ; « odeur de gaz » avec une IA qui dit LOW → URGENT.
+
+**Fichiers touchés** : `api/src/ai/fallback/severityRules.ts`, `api/src/ai/client.ts`, `api/test/aiClient.test.ts`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- Le brief interdit de classer un vrai danger en LOW, pas de classer un joint noirci en LOW. Les mots-clés de danger
+  restent un plancher que l'IA ne peut pas franchir ; le défaut par catégorie n'est qu'une estimation pour quand l'IA est absente.
+- Option A écartée (garder le max avec le défaut) : plus prudente, mais l'IA n'apportait rien pour les petits problèmes.
+
+**Comment tester** (dans `api/`) : `npm test`. Attendu : tout au vert, dont les 2 nouveaux tests de `aiClient.test.ts`.
+
+**Reste à faire** : rien sur ce point.
 
 ---
 

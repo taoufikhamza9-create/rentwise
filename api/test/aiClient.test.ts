@@ -50,6 +50,30 @@ test("l'IA dit LOW mais les règles disent HIGH : on garde HIGH (max des deux)",
   assert.deepEqual(r.risk_signals, ["WATER_LEAK"]);
 });
 
+test("aucun mot-clé de risque : la gravité LOW de l'IA est gardée (choix B)", async () => {
+  handler = json({ severity: "LOW", rationale: "Joint noirci, aucun risque pour le logement.", risk_signals: [] });
+  const shower = { title: "Joint de douche", description: "Le joint de la douche est noirci", category: "PLUMBING" as const };
+  const r = await assessSeverity(shower, config());
+  assert.deepEqual(r, {
+    severity: "LOW",
+    rationale: "Joint noirci, aucun risque pour le logement.",
+    risk_signals: [],
+    source: "AI",
+  });
+  // Sans l'IA, le défaut de la catégorie reste le repli.
+  const offline = await assessSeverity(shower, { url: null, key: null, timeoutMs: 300 });
+  assert.equal(offline.severity, "MEDIUM");
+  assert.equal(offline.source, "FALLBACK");
+});
+
+test("un danger reste un danger : gaz trouvé, l'IA dit LOW → URGENT", async () => {
+  handler = json({ severity: "LOW", rationale: "Rien de grave selon la description.", risk_signals: [] });
+  const gas = { title: "Odeur", description: "Odeur de gaz dans la cuisine", category: "APPLIANCE" as const };
+  const r = await assessSeverity(gas, config());
+  assert.equal(r.severity, "URGENT");
+  assert.deepEqual(r.risk_signals, ["GAS_SMELL"]);
+});
+
 test("erreur, JSON hors contrat, délai dépassé ou service absent : repli (FALLBACK)", async () => {
   const cases: Handler[] = [
     json({ error: { code: "AI_ERROR", message: "x" } }, 502),

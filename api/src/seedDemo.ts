@@ -446,7 +446,7 @@ const TICKETS: TicketPlan[] = [
     checklist: { done: true, needsVisit: false },
     steps: [
       { at: 8 * 24 - 1, by: "youssef", to: "TROUBLESHOOTING" },
-      { at: 8 * 24 - 2, by: "youssef", to: "RESOLVED", note: "Le disjoncteur du four était descendu, remis en place." },
+      { at: 8 * 24 - 2, by: "youssef", to: "RESOLVED", note: "Le four était débranché, rebranché." },
       { at: 7 * 24, by: "manager", to: "CLOSED" },
     ],
   },
@@ -485,10 +485,19 @@ async function seedTickets(client: PoolClient, clock: Clock, accounts: Accounts)
   for (const plan of TICKETS) {
     // Comme POST /api/tickets : sur le bail ACTIVE du locataire.
     const { rows: leases } = await client.query(
-      `SELECT id, unit_id FROM leases_with_status WHERE tenant_id = $1 AND status = 'ACTIVE'`,
+      `SELECT l.id, l.unit_id, p.name || ' / ' || u.label AS place
+         FROM leases_with_status l
+         JOIN units u ON u.id = l.unit_id
+         JOIN properties p ON p.id = u.property_id
+        WHERE l.tenant_id = $1 AND l.status = 'ACTIVE'`,
       [accounts[plan.tenant]],
     );
-    if (leases.length !== 1) throw new Error(`Ticket « ${plan.title} » : le locataire doit avoir un seul bail actif`);
+    // Un autre bail actif (ex. données de test saisies à la main) : le seed s'arrête et dit lequel,
+    // sinon en démo le locataire ne pourrait pas créer de ticket (« précisez lease_id »).
+    if (leases.length !== 1) {
+      const places = leases.map((l) => l.place).join(", ") || "aucun";
+      throw new Error(`Ticket « ${plan.title} » : le locataire doit avoir un seul bail actif (trouvés : ${places})`);
+    }
     const lease = leases[0];
 
     // Déjà créé (même bail, même titre) : on n'y touche plus.
