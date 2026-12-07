@@ -120,7 +120,7 @@ async function addEvent(
   client: PoolClient,
   ticketId: string,
   actorId: string,
-  type: "STATUS_CHANGE" | "SEVERITY_CHANGE" | "ASSIGNMENT" | "NOTE",
+  type: "STATUS_CHANGE" | "SEVERITY_CHANGE" | "ASSIGNMENT" | "NOTE" | "CHECKLIST_RESULT",
   fromStatus: TicketStatus | null,
   toStatus: TicketStatus | null,
   data: Record<string, unknown>,
@@ -516,6 +516,89 @@ ticketsRouter.post("/api/tickets/:id/notes", requireAuth, staff, async (req, res
   });
 
   res.status(201).json(await ticketDetail(user, req.params.id as string));
+});
+
+// --- Checklist du locataire (P2) ----------------------------------------------------------
+
+// Numéros d'étapes cochées : entiers, sans doublon. Vérifiés ensuite contre la checklist du ticket.
+function doneSteps(value: unknown): number[] {
+  if (!Array.isArray(value) || !value.every((n) => Number.isInteger(n) && n >= 1)) {
+    throw invalid("done_steps doit être une liste de numéros d'étapes, ex. [1, 3]");
+  }
+  if (new Set(value).size !== value.length) throw invalid("done_steps contient un numéro en double");
+  return value as number[];
+}
+
+// POST /api/tickets/:id/checklist  { done_steps: [1, 3], needs_visit: true } (TENANT)
+// Le locataire rend le résultat de la checklist : étapes faites, et s'il faut une visite.
+// - Seulement en TROUBLESHOOTING (il a ouvert la checklist : OPEN → TROUBLESHOOTING), sinon 409.
+// - Une seule réponse : la checklist est alors terminée (completed_at), une deuxième réponse donne 409.
+// - Aucun changement de statut ici : les passages restent dans ticketTransitions.ts (CLAUDE.md).
+//   Ensuite, le locataire passe lui-même en RESOLVED, ou le personnel planifie la visite (SCHEDULED).
+// - Événement CHECKLIST_RESULT dans l'historique, et le personnel du bien est prévenu (visite demandée ou non).
+ticketsRouter.post("/api/tickets/:id/checklist", requireAuth, tenantOnly, async (req, res) => {
+  const user = req.user!;
+  const body = readBody(req);
+  const done = doneSteps(body.done_steps);
+  if (typeof body.needs_visit !== "boolean") throw invalid("needs_visit doit valoir true ou false");
+  const needsVisit = body.needs_visit;
+
+  await inTransaction(async (client) => {
+    // Le ticket du locataire (TICKET_SCOPE : l.tenant_id = $1), verrouillé : un autre locataire reçoit 404.
+    const ticket = await lockTicket(client, user, req.params.id as string);
+    if (ticket.status !== "TROUBLESHOOTING") {
+      throw conflict("La checklist se remplit seulement pendant les vérifications (statut TROUBLESHOOTING)");
+    }
+
+    const { rows: checklists } = await client.query(
+      `SELECT c.steps, c.completed_at FROM ticket_checklists c WHERE c.ticket_id = $1`,
+      [ticket.id],
+    );
+    const checklist = checklists[0] as { steps: Array<{ order: number; text: string; done: boolean }>; completed_at: Date | null } | undefined;
+    if (!checklist) throw notFound("Checklist");
+    if (checklist.completed_at) throw conflict("La checklist a déjà été remplie");
+
+    const orders = new Set(checklist.steps.map((s) => s.order));
+    const unknown = done.filter((n) => !orders.has(n));
+    if (unknown.length) throw invalid(`Étape inconnue : ${unknown.join(", ")}`);
+    const steps = checklist.steps.map((s) => ({ ...s, done: done.includes(s.order) }));
+
+    // UPDATE avec le filtre dans le WHERE (règle du projet) : checklist et ticket de l'appelant seulement.
+    await client.query(
+      `UPDATE ticket_checklists c
+          SET steps = $4::jsonb, completed_at = now()
+         FROM tickets t ${TICKET_JOINS}
+        WHERE c.ticket_id = t.id AND ${TICKET_SCOPE} AND t.id = $3 AND c.completed_at IS NULL`,
+      [...scopeParams(user), ticket.id, JSON.stringify(steps)],
+    );
+    await client.query(
+      `UPDATE tickets t
+          SET needs_visit = $4, updated_at = now()
+         FROM leases l
+         JOIN units u ON u.id = l.unit_id
+         JOIN properties p ON p.id = u.property_id
+        WHERE l.id = t.lease_id AND ${TICKET_SCOPE} AND t.id = $3`,
+      [...scopeParams(user), ticket.id, needsVisit],
+    );
+
+    await addEvent(client, ticket.id, user.id, "CHECKLIST_RESULT", null, null, {
+      done_steps: done,
+      steps_total: steps.length,
+      needs_visit: needsVisit,
+    });
+
+    // Le personnel du bien est prévenu : une visite demandée est ce qu'il doit traiter en premier.
+    await notifyTicketStaff(client, ticket.id, {
+      type: "TICKET_UPDATE",
+      title: needsVisit ? `Visite demandée ${ticket.reference}` : `Vérifications faites ${ticket.reference}`,
+      body: needsVisit
+        ? `Le locataire a fait ${done.length} vérification(s) sur ${steps.length} pour « ${ticket.title} » : une visite est nécessaire.`
+        : `Le locataire a fait ${done.length} vérification(s) sur ${steps.length} pour « ${ticket.title} » : pas de visite demandée.`,
+      link: staffTicketLink(ticket.id),
+    });
+  });
+
+  res.json(await ticketDetail(user, req.params.id as string));
 });
 
 // --- Messages de suivi -------------------------------------------------------------------
