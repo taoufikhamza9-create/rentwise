@@ -61,6 +61,9 @@ Modèle d'entrée :
 - *Les règles tournent toujours* : gravité finale = max(IA, règles). Si les règles l'emportent, leur explication
   (mots-clés trouvés) est gardée. Un « odeur de gaz » ne peut pas sortir en LOW, même si le modèle se trompe.
 - *La création est un événement* (aucun → OPEN) : l'historique du ticket commence au signalement.
+- *Relecture d'Anas* : un `property_id` mal formé dans le filtre donnait 500 ; il est maintenant vérifié avec la regex
+  UUID de `validateId.ts` (400). La référence passe par `next_ticket_reference()` : au moins 4 chiffres, jamais tronquée
+  (le n° 10 000 donne `RW-10000`, pas un doublon `RW-1000`).
 - *Créneau avec fuseau obligatoire* (`2026-12-09T10:00:00+01:00`) : stocké en `timestamptz`, aucune ambiguïté d'heure.
 - *Cloisonnement* : comme les loyers, ticket → bail `l` → logement `u` → bien `p`,
   `PROPERTY_SCOPE OR ($2 = 'TENANT' AND l.tenant_id = $1)`. Création : `INSERT ... SELECT` sur le bail actif de l'appelant.

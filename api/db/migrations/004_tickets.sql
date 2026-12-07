@@ -10,7 +10,11 @@ CREATE TYPE severity        AS ENUM ('LOW', 'MEDIUM', 'HIGH', 'URGENT');
 CREATE TYPE ai_source       AS ENUM ('AI', 'FALLBACK', 'STAFF');
 
 -- Référence lisible donnée au locataire (RW-0001, RW-0002...) : une séquence, sans trou à gérer à la main.
+-- Au moins 4 chiffres, sans jamais tronquer : le n° 10 000 donne RW-10000 (lpad seul couperait en RW-1000, un doublon).
 CREATE SEQUENCE ticket_reference_seq;
+CREATE FUNCTION next_ticket_reference() RETURNS text LANGUAGE sql AS $$
+  SELECT 'RW-' || lpad(n::text, greatest(4, length(n::text)), '0') FROM nextval('ticket_reference_seq') AS n
+$$;
 
 -- Un ticket est créé par un locataire sur son bail actif (vérifié par la route, INSERT ... SELECT).
 -- unit_id et tenant_id sont recopiés du bail : les écrans filtrent par logement ou locataire sans jointure de plus.
@@ -19,7 +23,7 @@ CREATE SEQUENCE ticket_reference_seq;
 -- Le technicien n'a pas de compte (doc du J1) : nom, téléphone et créneau sont sur le ticket.
 CREATE TABLE tickets (
   id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  reference          text UNIQUE NOT NULL DEFAULT 'RW-' || lpad(nextval('ticket_reference_seq')::text, 4, '0'),
+  reference          text UNIQUE NOT NULL DEFAULT next_ticket_reference(),
   unit_id            uuid NOT NULL REFERENCES units(id),
   lease_id           uuid NOT NULL REFERENCES leases(id),
   tenant_id          uuid NOT NULL REFERENCES users(id),

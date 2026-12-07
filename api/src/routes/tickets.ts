@@ -5,7 +5,7 @@ import { requireAuth } from "../auth/requireAuth";
 import { requireRole } from "../auth/requireRole";
 import { PROPERTY_SCOPE, scopeParams } from "../auth/scope";
 import type { AuthUser } from "../auth/jwt";
-import { validateId } from "../middleware/validateId";
+import { UUID_REGEX, validateId } from "../middleware/validateId";
 import { CATEGORIES, SEVERITIES, STATUSES, type Category, type Severity, type TicketStatus } from "../ai/contract";
 import { assessSeverity, buildChecklist } from "../ai/client";
 import { FINAL_STATUSES, allowedTransitions, findTransition } from "../tickets/ticketTransitions";
@@ -126,7 +126,7 @@ ticketsRouter.get("/api/tickets", requireAuth, everyone, async (req, res) => {
   const severity = optionalFilter(req.query.severity, "severity", SEVERITIES);
   const category = optionalFilter(req.query.category, "category", CATEGORIES);
   const propertyId = req.query.property_id;
-  if (propertyId !== undefined && (typeof propertyId !== "string" || !/^[0-9a-f-]{36}$/i.test(propertyId))) {
+  if (propertyId !== undefined && (typeof propertyId !== "string" || !UUID_REGEX.test(propertyId))) {
     throw invalid("property_id doit être un identifiant valide");
   }
   const { rows } = await pool.query(

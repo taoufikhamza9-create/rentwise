@@ -133,6 +133,10 @@ test("champs invalides : 400 au format du projet", async () => {
     assert.equal((await res.json()).error.code, "VALIDATION_ERROR");
   }
   assert.equal((await api("GET", "/api/tickets?status=DONE", someAdmin)).status, 400);
+  // Filtre property_id mal formé : 400, jamais 500 (relecture d'Anas : 36 « a » passaient l'ancienne regex).
+  for (const bad of ["a".repeat(36), "-".repeat(36), "abc"]) {
+    assert.equal((await api("GET", `/api/tickets?property_id=${bad}`, someAdmin)).status, 400);
+  }
   assert.equal((await api("POST", `/api/tickets/${someId}/transition`, someAdmin, { to: "DONE" })).status, 400);
   assert.equal((await api("PATCH", `/api/tickets/${someId}/severity`, someAdmin, { severity: "HIGH" })).status, 400);
   assert.equal((await api("PATCH", `/api/tickets/${someId}/assignment`, someAdmin, {})).status, 400);
