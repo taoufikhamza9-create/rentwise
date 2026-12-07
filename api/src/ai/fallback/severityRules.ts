@@ -149,7 +149,9 @@ export function finalSeverity(ai: Severity, rules: Severity): Severity {
 const MAX_SIGNALS = 5; // contrat : 0 à 5 codes
 const MAX_RATIONALE = 300; // contrat : 10 à 300 caractères
 
-export function severityFromRules(input: SeverityInput): SeverityResult {
+// matched : au moins un mot-clé trouvé. Sans mot-clé, la gravité n'est qu'un défaut par catégorie :
+// elle sert au repli, mais ne limite pas l'IA (choix B de Rachiid, 7 décembre 2026, voir client.ts).
+export function severityFromRules(input: SeverityInput): SeverityResult & { matched: boolean } {
   let text = normalize([input.title, input.description, input.location ?? ""].join(" "));
 
   // Doc du J1 : MEDIUM par défaut, LOW seulement pour GENERAL.
@@ -172,7 +174,12 @@ export function severityFromRules(input: SeverityInput): SeverityResult {
     }
   }
 
-  return { severity, rationale: rationale(found, severity, input.category), risk_signals: signals };
+  return {
+    severity,
+    rationale: rationale(found, severity, input.category),
+    risk_signals: signals,
+    matched: found.length > 0,
+  };
 }
 
 function rationale(found: string[], severity: Severity, category: string): string {

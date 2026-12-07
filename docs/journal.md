@@ -17,6 +17,30 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-07 · Gravité : l'IA peut classer LOW quand aucun danger n'est trouvé (PR #21) · P1
+
+**Objectif** : suite de la relecture d'Anas sur la PR #20. Avec max(IA, règles), le défaut des règles (MEDIUM, sauf GENERAL)
+empêchait l'IA de classer un petit problème en LOW : l'IA ne servait à rien sous MEDIUM. Rachiid a choisi l'option B.
+
+**Ce qui a été fait**
+- `severityFromRules` renvoie aussi `matched` : au moins un mot-clé trouvé.
+- `assessSeverity` (`api/src/ai/client.ts`) : si l'IA répond et qu'aucun mot-clé n'est trouvé, sa gravité est gardée telle quelle.
+  Si un mot-clé est trouvé, on garde le max des deux, comme avant. Si l'IA ne répond pas, le repli complet est utilisé, défaut compris.
+- 2 tests : « joint de douche noirci » → LOW de l'IA gardé (MEDIUM sans l'IA) ; « odeur de gaz » avec une IA qui dit LOW → URGENT.
+
+**Fichiers touchés** : `api/src/ai/fallback/severityRules.ts`, `api/src/ai/client.ts`, `api/test/aiClient.test.ts`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- Le brief interdit de classer un vrai danger en LOW, pas de classer un joint noirci en LOW. Les mots-clés de danger
+  restent un plancher que l'IA ne peut pas franchir ; le défaut par catégorie n'est qu'une estimation pour quand l'IA est absente.
+- Option A écartée (garder le max avec le défaut) : plus prudente, mais l'IA n'apportait rien pour les petits problèmes.
+
+**Comment tester** (dans `api/`) : `npm test`. Attendu : tout au vert, dont les 2 nouveaux tests de `aiClient.test.ts`.
+
+**Reste à faire** : rien sur ce point.
+
+---
+
 ## 2026-12-07 · Tickets et cycle de vie (PR #20) · P1
 
 **Objectif** : le cœur de la démo. Le locataire signale un problème, l'API estime la gravité et propose une checklist
