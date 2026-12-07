@@ -89,6 +89,220 @@ client API → Flask (délai 8 s, Zod, repli) dans la PR suivante.
 
 ---
 
+## 2026-12-06 · API loyers et paiements (PR #18) · P1
+
+**Objectif** : routes des loyers sur la migration 003 : créer le loyer d'un mois, le lire avec son statut calculé,
+enregistrer les paiements (partiels ou complets) et corriger un loyer. Code écrit par Claude, relu par Rachiid.
+
+**Ce qui a été fait** (`api/src/routes/rents.ts`)
+- `GET /api/rent-periods?status=OVERDUE` (3 rôles) : tous les loyers visibles, filtre facultatif par statut calculé
+  (tableau de bord du personnel, « mes loyers » du locataire).
+- `GET /api/leases/:id/rent-periods` (3 rôles) : historique des loyers d'un bail ; bail invisible → 404.
+- `POST /api/leases/:id/rent-periods` `{ period_month: "AAAA-MM", amount_due?, note? }` (ADMIN, MANAGER) :
+  un mois à la fois. `due_date` = jour `due_day` du bail dans ce mois, `amount_due` = loyer du bail par défaut.
+  409 si le mois existe déjà, s'il est futur, s'il est hors des dates du bail, ou si le bail n'a jamais été activé.
+- `GET /api/rent-periods/:id` (3 rôles) : un loyer et ses paiements.
+- `PATCH /api/rent-periods/:id` `{ amount_due?, note? }` (ADMIN, MANAGER) : correction ; le montant dû ne descend
+  pas sous ce qui est déjà payé (409).
+- `POST /api/rent-periods/:id/payments` `{ amount, paid_on, reference?, note? }` (ADMIN, MANAGER) : 409 si le paiement
+  dépasse le reste à payer, 400 si `paid_on` est dans le futur.
+- `audit()` (helpers d'Anas) accepte aussi `PAYMENT`. Le routeur est branché dans `app.ts`.
+- 13 tests (`api/test/rents.test.ts`) : 10 sur la base de test, dont « un autre utilisateur reçoit 404 » sur chaque
+  route et deux paiements simultanés ; 3 sans base (401/403, id mal formé, validation).
+
+**Fichiers touchés** : `api/src/routes/rents.ts`, `api/src/routes/helpers.ts`, `api/src/app.ts`,
+`api/test/rents.test.ts`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+(Les 4 règles de refus — mois futur, bail EXPIRED accepté / PENDING et TERMINATED refusés, paiement au-delà du reste,
+`paid_on` futur — validées par Rachiid le 6 décembre 2026.)
+- *Statut jamais stocké* (décision 3) : toutes les lectures passent par la vue `rent_periods_with_status`.
+  Le filtre `?status=OVERDUE` filtre sur la colonne calculée : un loyer devient « en retard » sans aucune tâche planifiée.
+- *Cloisonnement dans le WHERE* : jointure loyer → bail `l` → logement `u` → bien `p`, puis
+  `PROPERTY_SCOPE OR ($2 = 'TENANT' AND l.tenant_id = $1)`, la même condition que les baux d'Anas.
+  Le loyer d'un autre : 0 ligne, donc 404 (jamais 403 : on ne révèle pas qu'il existe).
+- *Écritures* : `INSERT ... SELECT ... WHERE <filtre>` pour le loyer et le paiement, `UPDATE ... FROM ... WHERE <filtre>`
+  pour la correction. 0 ligne = 404, rien n'est écrit.
+- *Paiement en une transaction* : verrou `SELECT ... FOR UPDATE` sur le loyer, INSERT du paiement,
+  `amount_paid = SUM(payments.amount)`, ligne `audit_logs` (PAYMENT). Si une étape échoue, rien n'est gardé.
+  Le verrou fait passer deux paiements simultanés l'un après l'autre : le second voit le premier et peut être refusé
+  (test « deux paiements en même temps »). Sans verrou, les deux liraient le même reste à payer.
+- *Recalcul par SUM et pas `amount_paid + montant`* : la somme est toujours égale aux paiements réels.
+- *`recorded_by` = `req.user.id`*, jamais le corps : personne ne peut enregistrer un paiement au nom d'un autre.
+- *Comparaison des montants en centimes entiers* : 0,1 + 0,2 ≠ 0,3 en JavaScript ; en centimes, pas d'erreur d'arrondi.
+- *Un mois à la fois, jamais d'avance* (choix de Rachiid, 6 décembre) : la route refuse un mois futur. Pour l'oral :
+  « en production, une tâche planifiée créerait le mois suivant de chaque bail actif ».
+- *Bail EXPIRED accepté* pour la création d'un loyer : on peut encore saisir un ancien mois impayé d'un bail fini.
+  PENDING (jamais confirmé) et TERMINATED sont refusés.
+- *Pas de suppression* de loyer ni de paiement (pas de cascade, migration 003) : un loyer faux se corrige par PATCH.
+- *Audit de la création et de la correction d'un loyer* sous `entity_type = 'LEASE'` (l'id du bail) : la contrainte
+  de la 002 n'accepte que LEASE, PAYMENT, USER, PROPERTY, et un loyer fait partie du bail.
+- *Branche partie de la PR #13* : on réutilise `HttpError`, `inTransaction`, `audit` et la config des tests d'Anas
+  au lieu de les recopier. La PR se réduit toute seule quand la #13 est fusionnée.
+
+**Comment tester**
+- `npm test` dans `api/` (TEST_DATABASE_URL dans le `.env`) : 43 tests, tous OK (testé sur un PostgreSQL 16 local
+  avec les migrations 001 à 003). Sans TEST_DATABASE_URL, les tests de routes sont sautés et les autres passent.
+- À la main (PowerShell, API lancée, jeton d'un ADMIN dans `$t`) :
+  `Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/leases/<id_bail>/rent-periods -Headers @{Authorization="Bearer $t"} -ContentType "application/json" -Body '{"period_month":"2026-11"}'`
+  → loyer créé, `status` = OVERDUE si l'échéance + le délai de grâce sont passés.
+
+**Reste à faire** : loyers et paiements de démo dans `db:seed` ; écrans des loyers (`/manage` et `/portal`) ;
+notifications de retard (P1, Should Have).
+
+---
+
+## 2026-12-06 · Écrans biens, logements, baux, page « mon bail » et bandeau d'urgence (PR #17) · P2
+
+**Objectif** : J3 de P2, partie écrans (sur l'API de la PR #13), et le bandeau d'urgence du J5.
+
+**Ce qui a été fait**
+- `/manage/properties` : liste des biens ; ADMIN ajoute un bien.
+- `/manage/properties/[id]` : détail ; ADMIN modifie le bien et affecte ou retire un gestionnaire ;
+  ADMIN et MANAGER ajoutent un logement ; liste des baux du bien.
+- `/manage/leases` : liste des baux avec filtre par statut, boutons « Activer » et « Résilier » (avec confirmation),
+  formulaire de création (bien → logement, locataire, dates, loyer, échéance, jours de grâce).
+- `/portal/lease` : « Mon bail » pour le locataire (bail en cours, puis l'historique).
+- Bandeau « En cas de danger… appelez le 15 ou le 112 » en haut de toutes les pages du portail.
+- Liens de navigation dans `/manage` et `/portal`.
+- API : `GET /api/managers` (ADMIN) et `GET /api/tenants` (ADMIN, MANAGER) pour les listes des formulaires,
+  comptes actifs seulement, id, nom et e-mail.
+
+**Fichiers touchés** : `web/src/app/(app)/manage/**`, `web/src/app/(app)/portal/{layout.tsx,lease/page.tsx}`,
+`web/src/components/{ui.tsx,SubNav.tsx,EmergencyBanner.tsx}`, `web/src/lib/{types.ts,useApi.ts,format.ts}`,
+`api/src/routes/people.ts`, `api/src/app.ts`, `api/test/propertiesLeases.test.ts`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Le front n'affiche que ce que l'API renvoie* : le filtre par propriétaire est dans l'API. Les boutons réservés
+  à ADMIN sont cachés aux autres rôles, mais c'est l'API qui refuse vraiment (403 ou 404).
+- *Un petit hook `useApi(path)`* : chargement, erreur et `reload()` après une action, écrit une fois pour toutes les pages.
+- *Erreurs de l'API affichées telles quelles* (« Bien introuvable », « Ce logement a déjà un bail actif… ») :
+  elles sont déjà en français et expliquent quoi faire.
+- *Dates affichées sans passer par `Date`* : « 2026-01-01 » devient « 01/01/2026 » par découpage, jamais la veille.
+- *Bandeau dans le layout du portail* : présent sur chaque page sans rien ajouter page par page.
+
+**Comment tester** : API en local (`npm run dev` dans `api/`), front (`npm run dev` dans `web/`), se connecter en
+admin : créer un bien, un logement, affecter le gestionnaire, créer un bail puis l'activer ; se connecter en locataire
+(autre onglet) : « Mon bail » et le bandeau. `npm run build` et `npx eslint src` OK dans `web/`.
+
+**Reste à faire** : tableau de bord (accueil de `/manage`, J5).
+
+**Après la relecture de P1 sur la PR #13**
+- Ajouter un logement et créer, activer ou résilier un bail sont réservés à l'ADMIN dans l'API. Les écrans suivent :
+  le formulaire « Ajouter un logement », le formulaire de création de bail et la colonne Actions (Activer, Résilier)
+  ne s'affichent que pour l'ADMIN. Le MANAGER voit les biens, logements et baux en lecture seule.
+- Pourquoi cacher et pas seulement laisser l'API refuser : un bouton qui répond toujours 403 est un piège pour
+  l'utilisateur. L'API reste la vraie protection (403 même si on appelle la route à la main).
+- Comment tester : se connecter en gestionnaire, aucun bouton d'écriture sur un bien ni dans « Baux » ; en admin,
+  tout est là.
+- `GET /api/tenants` réservé à l'ADMIN (point 4 de la relecture, corrigé par Claude pour Rachiid le 7 décembre) :
+  seul l'ADMIN crée un bail, donc le MANAGER n'a plus besoin de la liste de tous les locataires (nom, e-mail).
+  Loi 09-08 : on ne montre pas les données d'un locataire à un gestionnaire qui ne gère pas son bien.
+  Test : un MANAGER reçoit 403.
+
+---
+
+## 2026-12-06 · API biens, affectations, logements et baux (PR #13) · P2
+
+**Objectif** : J3 de P2, partie API. Le personnel gère ses biens, leurs gestionnaires, leurs logements et leurs baux ;
+le locataire lit ses baux (page « mon bail »). Les écrans viendront dans une PR séparée.
+
+**Ce qui a été fait**
+- Biens : `GET /api/properties`, `GET /api/properties/:id` (avec logements et gestionnaires), `POST` et `PATCH` (ADMIN).
+- Affectation : `POST /api/properties/:id/managers` `{ user_id }` et `DELETE /api/properties/:id/managers/:userId` (ADMIN).
+- Logements : `POST /api/properties/:id/units` `{ label, floor? }` (ADMIN, MANAGER).
+- Baux : `GET /api/leases` et `GET /api/leases/:id` (les trois rôles), `POST /api/leases` (créé en PENDING),
+  `POST /api/leases/:id/activate`, `POST /api/leases/:id/terminate` (ADMIN, MANAGER).
+- `HttpError` : une route lance une erreur 400/404/409, le gestionnaire d'erreurs de `app.ts` la renvoie au format du projet.
+- `test/setup.ts` : les tests utilisent `TEST_DATABASE_URL` (lue seule dans le `.env`), jamais la base de démo.
+- `validateId` (PR #15) branché sur les deux routeurs, pour `:id` et `:userId` : un id d'URL mal formé donne 404.
+- 15 tests : 11 sur la base de test (un autre utilisateur reçoit 404 sur chaque route), 4 sans base.
+
+**Fichiers touchés** : `api/src/routes/{properties,leases,helpers}.ts`, `api/src/app.ts`, `api/test/setup.ts`,
+`api/test/propertiesLeases.test.ts`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Filtre dans le WHERE de chaque requête* (règle de la PR #8) : `PROPERTY_SCOPE` pour le personnel ;
+  pour les baux, `PROPERTY_SCOPE OR ($2 = 'TENANT' AND l.tenant_id = $1)`, une seule condition pour les trois rôles.
+- *INSERT ... SELECT* : un logement ou un bail n'est créé que si le bien passe le filtre, et un bail que si `tenant_id`
+  est un locataire actif. Sinon 0 ligne, donc 404, et rien n'est écrit. Les ids du corps sont vérifiés comme ceux de l'URL.
+- *Lectures sur `leases_with_status`* : EXPIRED est calculé à la lecture (PR #12).
+- *Activation en transaction* : l'ancien bail du logement dont la date de fin est passée devient EXPIRED, puis le nouveau
+  devient ACTIVE, avec `audit_logs`. Un ancien bail encore en cours n'est jamais expiré à sa place : 409, il faut le résilier.
+- *`FOR UPDATE`* sur le bail pendant une action : deux clics simultanés ne l'activent pas deux fois.
+- *Dates en texte AAAA-MM-JJ et loyer en nombre* : sinon `pg` renvoie une date JavaScript (risque d'afficher la veille)
+  et le loyer en texte.
+- *Tests sur une vraie base* : le filtre est du SQL, un faux `pool.query` ne prouverait rien. Chaque lancement crée
+  ses données fictives et les supprime à la fin.
+
+**Comment tester** : `npm test` dans `api/` (TEST_DATABASE_URL dans le `.env`) : tous les tests passent.
+Sans TEST_DATABASE_URL, les 11 tests de routes sont sautés et les autres passent.
+
+**Reste à faire** : listes des gestionnaires et des locataires pour les formulaires ; écrans de gestion sous
+`/manage` et page « mon bail » sous `/portal` (PR suivante).
+
+**Après la relecture de P1**
+- Rôles alignés sur le doc du J1 : ajouter un logement et créer, activer ou résilier un bail = ADMIN seulement
+  (`adminOnly` au lieu de `staff`). Le MANAGER garde la lecture (biens, logements, baux de ses biens affectés).
+- Tests adaptés : les écritures passent par l'ADMIN propriétaire, et un MANAGER reçoit 403. Nouveau test sans base :
+  MANAGER sur les 4 routes d'écriture → 403 `FORBIDDEN`. `npm test` : 32 tests, tous passent (base de test comprise).
+- Prochaine PR : PATCH des logements et des baux, filtre `?status` sur la liste des baux.
+
+---
+
+## 2026-12-04 · Repli de l'IA dans l'API : règles de gravité, checklists fixes, gabarits (PR #11) · P2
+
+**Objectif** : fin du J2 de P2. L'API sait produire seule les 3 réponses du contrat IA (gravité, checklist,
+message de suivi), au format du doc du J1, pour le jour où Flask ne répond pas (option B de la PR #7).
+
+**Ce qui a été fait**
+- `api/src/ai/contract.ts` : valeurs permises (catégories, gravités, statuts, 9 codes `risk_signals`),
+  types d'entrée et schémas Zod des 3 sorties, avec les longueurs du contrat.
+- `severityFromRules()` : mots-clés FR/EN → gravité et codes `risk_signals` (0 à 5). « fuite », « fuit », « bouché »,
+  « pas d'eau chaude » → HIGH ; gaz, fumée, étincelles, inondation… → URGENT ; MEDIUM par défaut, LOW seulement pour GENERAL.
+- `finalSeverity(ai, rules)` : la plus haute des deux.
+- `fallback/checklists.json` : un `safety_warning` et 3 ou 4 `steps: [{ order, text }]` par catégorie, plus une
+  checklist URGENT (se protéger et prévenir, aucune réparation).
+- `fallback/templates.ts` : `title` + `message` pour chaque statut, sans rien inventer.
+- 16 tests `node:test` (aucune base, aucun Flask) : chaque sortie est vérifiée avec le schéma Zod du contrat.
+
+**Fichiers touchés** : `api/src/ai/contract.ts`, `api/src/ai/fallback/{severityRules.ts,checklist.ts,checklists.json,templates.ts}`,
+`api/test/aiFallback.test.ts`, `api/package.json` (zod), `api/tsconfig.json` (`resolveJsonModule`), `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Le repli vit dans l'API, pas dans Flask* : si Flask est en panne, des règles rangées dans Flask ne servent à rien.
+  Créer un ticket ne doit jamais échouer à cause de l'IA.
+- *Zod (nouvelle dépendance)* : CLAUDE.md impose de vérifier chaque réponse de Flask. Les mêmes schémas vérifient
+  aujourd'hui le repli et, au J4, la réponse du modèle : un seul endroit décrit le contrat.
+- *Expressions précises d'abord, un passage compté une fois* : « fuite de gaz » donne GAS_SMELL sans donner aussi
+  WATER_LEAK, et « pas d'eau chaude » ne compte pas comme « pas d'eau ».
+- *Mot-clé en début de mot, sans accents ni majuscules* : « ÉTINCELLES » est trouvé, « fireplace » n'est pas un feu.
+- *Le danger ne descend jamais* : gravité finale = max(IA, règles). Si le modèle dit LOW pour une odeur de gaz, on garde URGENT.
+- *Rien d'inventé dans les gabarits* : créneau, technicien et note n'apparaissent que s'ils sont envoyés.
+  Le message reste un brouillon relu par le personnel avant publication.
+- *Longueurs du contrat toujours tenues* : au plus 5 codes, la rationale s'arrête avant 300 caractères,
+  le message est coupé à 500 (la note, placée en dernier, est la partie coupée).
+
+**Comment tester** : `npm test` dans `api/` (30 tests, dont 17 pour le repli). `npm run build` copie aussi
+`checklists.json` dans `dist/`.
+
+**Reste à faire** : J4, le client API → Flask (délai de 8 s, réponse vérifiée par ces schémas Zod, repli avec
+`source = 'FALLBACK'`) et le branchement de Groq dans Flask.
+
+**Après la relecture de P1**
+- 4 exemples du cahier des charges donnaient une gravité trop basse : des mots-clés de la PR #7 s'étaient perdus au
+  passage en TypeScript. Rajoutés : `flaque`, `eau stagne`, `water pooling`, `puddle` → HIGH (WATER_LEAK) ;
+  `radiateur froid`, `not warming`, `heating not working` → HIGH (NO_HEATING) ; `en panne`, `ne fonctionne plus`,
+  `ne marche plus`, `not working`, `stopped working`, `broken` → HIGH ; `fuite active`, `active leak` → URGENT,
+  placés avant `fuite` / `leak` pour ne pas être effacés par eux.
+- Un test par exemple du cahier des charges, en français et en anglais, pour que ça ne se reperde pas.
+- Confirmé par P1 : « pas d'eau chaude » sous NO_HEATING ; `bouché` et `panne de courant` sans code ;
+  `scheduled_for` mis en forme une seule fois par le code des tickets, puis envoyé tel quel au gabarit et à l'IA.
+- Limite connue, acceptée : les règles ne comprennent pas la négation (« pas de fumée » donne URGENT).
+  On préfère trop d'alerte que pas assez, et le personnel peut corriger la gravité.
+
+---
+
 ## 2026-12-06 · Migration 003 : loyers et paiements (PR #16) · P1
 
 **Objectif** : créer les tables des loyers pour écrire ensuite les routes des loyers (P1) : un loyer par bail et par mois, les paiements, et le statut calculé à la lecture (décision 3).

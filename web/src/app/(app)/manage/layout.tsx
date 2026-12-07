@@ -4,7 +4,19 @@
 
 import type { ReactNode } from "react";
 import { RequireRole } from "@/lib/auth";
+import { SubNav } from "@/components/SubNav";
+
+const LINKS = [
+  { href: "/manage", label: "Accueil" },
+  { href: "/manage/properties", label: "Biens" },
+  { href: "/manage/leases", label: "Baux" },
+];
 
 export default function ManageLayout({ children }: { children: ReactNode }) {
-  return <RequireRole roles={["ADMIN", "MANAGER"]}>{children}</RequireRole>;
+  return (
+    <RequireRole roles={["ADMIN", "MANAGER"]}>
+      <SubNav links={LINKS} />
+      {children}
+    </RequireRole>
+  );
 }
