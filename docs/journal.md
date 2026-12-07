@@ -17,6 +17,49 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-07 · Écrans des demandes côté personnel (PR #28) · P2
+
+**Objectif** : que l'ADMIN et le MANAGER traitent les demandes dans l'application : voir les plus urgentes d'abord,
+planifier l'intervention, faire avancer le statut, relire et publier les messages préparés par l'IA (décision n° 6).
+
+**Ce qui a été fait**
+- Lien « Demandes » dans le menu `/manage`.
+- `/manage/tickets` : liste filtrable par statut et gravité (filtres envoyés à l'API). Tri : demandes en cours d'abord,
+  puis les plus graves, puis les plus récentes ; ligne rouge pour une demande URGENTE en cours ; « visite demandée » affiché.
+- `/manage/tickets/[id]` :
+  - en-tête : locataire, bien, logement, description, gravité avec sa source (IA, règles de secours, personnel) et son explication ;
+  - un bouton par passage permis (`allowed_transitions` de l'API). « Planifier » ouvre un formulaire technicien + créneau,
+    « résolu » depuis « en cours » demande une note, « Annuler » demande confirmation ;
+  - messages au locataire : les brouillons (IA ou gabarit) sont modifiables, puis « Publier pour le locataire »
+    (si le texte a été corrigé, il est enregistré d'abord, source STAFF) ; les messages publiés sont affichés avec leur date ;
+  - intervention (technicien, téléphone, créneau), correction de gravité avec raison, note interne ;
+  - résultat de la checklist du locataire (étapes faites, visite demandée ou non) et historique.
+- `describeEvent` déplacé dans `web/src/lib/ticketEvents.ts` (partagé entre locataire et personnel).
+- `slotToInput` / `inputToSlot` dans `format.ts` : créneau en heure du Maroc (UTC+0), envoyé avec `+00:00`.
+
+**Fichiers touchés** : `web/src/app/(app)/manage/layout.tsx`, `web/src/app/(app)/manage/tickets/page.tsx`,
+`web/src/app/(app)/manage/tickets/[id]/page.tsx`, `web/src/app/(app)/portal/tickets/[id]/page.tsx`,
+`web/src/lib/ticketEvents.ts`, `web/src/lib/format.ts`.
+
+**Choix et justification (pour l'oral)**
+- Les boutons viennent de `allowed_transitions` : le front ne connaît pas les règles de passage
+  (`ticketTransitions.ts` reste le seul endroit), il n'affiche que ce que l'API accepte.
+- Le tri par priorité est fait dans le front sur la liste déjà filtrée par l'API : peu de lignes, pas de nouvelle route.
+- Un brouillon n'est jamais publié automatiquement : un humain relit ce que l'IA a écrit avant que le locataire le voie.
+- Le créneau est saisi et affiché en UTC : le Maroc est en UTC+0 depuis septembre 2026, donc pas de conversion
+  qui dépend du fuseau du navigateur.
+
+**Comment tester**
+- `cd web; npx tsc --noEmit; npx eslint src; npm run build` : sans erreur.
+- Dans le navigateur (API locale sur la base de test, ou démo une fois la base prête) : en locataire, créer une demande
+  et demander une visite ; en gestionnaire, la voir en haut de la liste, planifier (technicien + créneau), publier le brouillon,
+  puis « Intervention commencée » et « Marquer comme résolu » avec une note ; en locataire, voir la visite et le message publié.
+- Un gestionnaire non affecté au bien : la page de la demande affiche l'erreur « introuvable » (404 de l'API).
+
+**Reste à faire** : cloche de notifications dans les deux menus, tableau de bord `/manage`, test complet dans le navigateur.
+
+---
+
 ## 2026-12-07 · Écrans des demandes du locataire (PR #26) · P2
 
 **Objectif** : que le locataire puisse signaler un problème et suivre sa demande dans l'application :

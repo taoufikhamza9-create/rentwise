@@ -39,6 +39,15 @@ export function formatDateTime(iso: string): string {
   return `${date} à ${time}`;
 }
 
+// Créneau d'intervention dans un champ <input type="datetime-local"> (valeur "2026-12-09T10:00"), à l'heure du Maroc.
+// Maroc = UTC+0 : la valeur du champ est envoyée telle quelle avec "+00:00" (l'API exige un fuseau).
+export function slotToInput(iso: string | null): string {
+  return iso ? new Date(iso).toISOString().slice(0, 16) : "";
+}
+export function inputToSlot(value: string): string | null {
+  return value ? `${value}:00+00:00` : null;
+}
+
 export const TICKET_STATUS_LABELS: Record<TicketStatus, string> = {
   OPEN: "Ouvert",
   TROUBLESHOOTING: "Vérifications",
