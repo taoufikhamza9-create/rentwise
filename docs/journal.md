@@ -17,6 +17,20 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-07 · CLAUDE.md à jour pour la gravité (PR #22) · P1
+
+**Objectif** : point non bloquant de la relecture d'Anas sur la PR #21 : la règle de CLAUDE.md disait encore
+« max(gravité IA, gravité des règles) », alors que le code applique l'option B.
+**Ce qui a été fait** : la règle dit maintenant « max(gravité IA, gravité des mots-clés) ; sans mot-clé, la gravité de l'IA
+est gardée ». Aucun code modifié.
+**Fichiers touchés** : `CLAUDE.md`, `docs/journal.md`.
+**Choix et justification (pour l'oral)** : CLAUDE.md sert de règle à toute l'équipe (et à Claude) ; s'il contredit le code,
+la prochaine personne « corrige » le code dans le mauvais sens.
+**Comment tester** : rien à lancer (documentation).
+**Reste à faire** : rien.
+
+---
+
 ## 2026-12-07 · Gravité : l'IA peut classer LOW quand aucun danger n'est trouvé (PR #21) · P1
 
 **Objectif** : suite de la relecture d'Anas sur la PR #20. Avec max(IA, règles), le défaut des règles (MEDIUM, sauf GENERAL)
