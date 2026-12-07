@@ -1,8 +1,15 @@
 // Petits composants d'affichage partagés par les pages de gestion et du portail.
 
 import type { ReactNode } from "react";
-import { LEASE_STATUS_COLORS, LEASE_STATUS_LABELS } from "@/lib/format";
-import type { LeaseStatus } from "@/lib/types";
+import {
+  LEASE_STATUS_COLORS,
+  LEASE_STATUS_LABELS,
+  SEVERITY_COLORS,
+  SEVERITY_LABELS,
+  TICKET_STATUS_COLORS,
+  TICKET_STATUS_LABELS,
+} from "@/lib/format";
+import type { LeaseStatus, Severity, TicketStatus } from "@/lib/types";
 
 export function PageTitle({ children }: { children: ReactNode }) {
   return <h1 className="text-2xl font-bold">{children}</h1>;
@@ -38,6 +45,22 @@ export function StatusBadge({ status }: { status: LeaseStatus }) {
   return (
     <span className={`rounded px-2 py-0.5 text-xs font-medium ${LEASE_STATUS_COLORS[status]}`}>
       {LEASE_STATUS_LABELS[status]}
+    </span>
+  );
+}
+
+export function TicketStatusBadge({ status }: { status: TicketStatus }) {
+  return (
+    <span className={`rounded px-2 py-0.5 text-xs font-medium ${TICKET_STATUS_COLORS[status]}`}>
+      {TICKET_STATUS_LABELS[status]}
+    </span>
+  );
+}
+
+export function SeverityBadge({ severity }: { severity: Severity }) {
+  return (
+    <span className={`rounded px-2 py-0.5 text-xs font-medium ${SEVERITY_COLORS[severity]}`}>
+      Gravité {SEVERITY_LABELS[severity].toLowerCase()}
     </span>
   );
 }

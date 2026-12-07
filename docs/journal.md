@@ -17,6 +17,47 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-07 · Écrans des demandes du locataire (PR #26) · P2
+
+**Objectif** : que le locataire puisse signaler un problème et suivre sa demande dans l'application :
+c'est là qu'on voit l'IA en démo (gravité, consigne de sécurité, checklist).
+
+**Ce qui a été fait**
+- `/portal/tickets` : liste des demandes (référence, problème, gravité, statut, date) et formulaire
+  « Signaler un problème » (type, pièce, titre, description). À l'envoi, le bouton affiche « Analyse de la demande… »
+  (gravité et checklist calculées par l'API), puis la page de la demande s'ouvre.
+- `/portal/tickets/[id]` : la demande, avec
+  - la gravité et son explication ; un encadré rouge pour une demande URGENTE (se mettre en sécurité, 15 ou 112) ;
+  - la checklist : consigne de sécurité, « Commencer les vérifications » (OPEN → TROUBLESHOOTING), étapes à cocher,
+    puis « C'est réglé » (résultat sans visite, puis RESOLVED) ou « J'ai besoin d'une visite » (route de la PR #25) ;
+  - l'intervention prévue (date, technicien, téléphone cliquable) quand le personnel l'a renseignée ;
+  - les messages publiés par le gestionnaire, l'historique en français, et « Annuler la demande ».
+- Menu du portail : lien « Mes demandes ». Types, libellés et badges des tickets (`types.ts`, `format.ts`, `ui.tsx`).
+
+**Fichiers touchés** : `web/src/app/(app)/portal/tickets/page.tsx`, `web/src/app/(app)/portal/tickets/[id]/page.tsx`,
+`web/src/app/(app)/portal/layout.tsx`, `web/src/lib/types.ts`, `web/src/lib/format.ts`, `web/src/components/ui.tsx`,
+`docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Boutons de statut tirés de `allowed_transitions`* (calculé par l'API depuis `ticketTransitions.ts`) : l'écran
+  n'affiche jamais un bouton que l'API refuserait, et les règles ne sont pas recopiées dans le front.
+- *« C'est réglé » = deux appels* (résultat de la checklist, puis passage en RESOLVED) : la route de la checklist
+  ne change pas le statut (PR #25), c'est l'écran qui enchaîne. Si le 2ᵉ appel échoue, le résultat est gardé et le
+  bouton « Marquer comme réglé » reste proposé.
+- *Heures affichées en UTC* : le Maroc est à UTC+0 depuis le 20 septembre 2026. Afficher en UTC donne l'heure du Maroc
+  sans dépendre des données de fuseau du navigateur (un navigateur pas à jour afficherait une heure de trop).
+- *Rien d'inventé à l'écran* : l'intervention n'apparaît que si le personnel a renseigné technicien ou créneau.
+
+**Comment tester** : API en local sur une base avec les migrations 001 à 005, front `npm run dev` dans `web/`,
+se connecter en locataire : « Mes demandes » → signaler un problème → « Commencer les vérifications » → cocher →
+« J'ai besoin d'une visite » ; en gestionnaire (autre onglet), la notification « Visite demandée » arrive.
+`npx tsc --noEmit`, `npx eslint src` et `npm run build` OK dans `web/`.
+
+**Reste à faire** : écrans des tickets pour le personnel (liste, statut, affectation, publication des messages),
+cloche des notifications, tableau de bord.
+
+---
+
 ## 2026-12-07 · Checklist du locataire : résultat et demande de visite (PR #25) · P2
 
 **Objectif** : le maillon manquant du parcours de démo (« problème → checklist de l'IA → j'ai besoin d'une visite →
