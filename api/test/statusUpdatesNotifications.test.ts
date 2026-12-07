@@ -23,10 +23,11 @@ type Handler = (req: IncomingMessage, res: ServerResponse) => void;
 let handler: Handler = (_req, res) => res.end();
 const fake = createServer((req, res) => handler(req, res));
 fake.listen(0);
+// Délai large (5 s) : une 1re requête lente (PC Windows) ne doit pas faire passer une réponse valide en repli.
 const aiConfig = (): AiConfig => ({
   url: `http://localhost:${(fake.address() as AddressInfo).port}`,
   key: "test-key",
-  timeoutMs: 300,
+  timeoutMs: 5000,
 });
 const json = (body: unknown, status = 200): Handler => (_req, res) => {
   res.writeHead(status, { "Content-Type": "application/json" });
@@ -68,8 +69,8 @@ test("brouillon : erreur, JSON hors contrat ou IA non configurée → gabarit, j
   assert.match(offline.message, /Youssef/);
 });
 
-// Le Maroc est revenu à GMT (UTC+0) le 20 septembre 2026 : 10:00Z = 10:00 à Casablanca.
-// Le fuseau vient des données tz de Node (2026e ici) : un Node trop ancien afficherait 11:00.
+// Le Maroc est revenu à GMT (UTC+0) le 20 septembre 2026 : 10:00Z = 10:00 au Maroc,
+// quelle que soit la version des données de fuseau de la machine (voir formatSlot).
 test("créneau mis en forme à l'heure du Maroc", () => {
   assert.equal(formatSlot("2026-12-09T10:00:00Z"), "mercredi 9 décembre à 10:00");
   assert.equal(formatSlot(null), null);
