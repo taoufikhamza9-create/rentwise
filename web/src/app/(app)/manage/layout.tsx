@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/manage/tickets", label: "Demandes" },
   { href: "/manage/properties", label: "Biens" },
   { href: "/manage/leases", label: "Baux" },
+  { href: "/manage/rents", label: "Loyers" },
 ];
 
 export default function ManageLayout({ children }: { children: ReactNode }) {

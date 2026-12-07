@@ -5,6 +5,7 @@
 
 import type { ReactNode } from "react";
 import { AuthGuard, useAuth } from "@/lib/auth";
+import { NotificationBell } from "@/components/Notifications";
 
 const ROLE_LABELS = { ADMIN: "Bailleur", MANAGER: "Gestionnaire", TENANT: "Locataire" } as const;
 
@@ -17,6 +18,7 @@ function Header() {
         <span>
           {user.full_name} · {ROLE_LABELS[user.role]}
         </span>
+        <NotificationBell />
         <button type="button" onClick={logout} className="rounded border px-3 py-1 hover:bg-gray-100">
           Se déconnecter
         </button>

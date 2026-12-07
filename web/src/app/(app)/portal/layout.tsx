@@ -12,6 +12,7 @@ const LINKS = [
   { href: "/portal", label: "Accueil" },
   { href: "/portal/tickets", label: "Mes demandes" },
   { href: "/portal/lease", label: "Mon bail" },
+  { href: "/portal/rents", label: "Mes loyers" },
 ];
 
 export default function PortalLayout({ children }: { children: ReactNode }) {
