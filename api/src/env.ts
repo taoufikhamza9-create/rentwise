@@ -27,4 +27,8 @@ export const env = {
     .split(",")
     .map((url) => url.trim())
     .filter(Boolean),
+  // Service IA Flask (facultatif) : sans ces deux variables, l'API n'appelle pas Flask
+  // et utilise directement le repli par règles (source = 'FALLBACK'). Rien ne casse.
+  aiServiceUrl: process.env.AI_SERVICE_URL?.replace(/\/+$/, "") || null,
+  internalApiKey: process.env.INTERNAL_API_KEY || null,
 };
