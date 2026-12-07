@@ -66,12 +66,15 @@ export interface SeverityAssessment {
   source: Source;
 }
 
-// Gravité finale = max(gravité IA, gravité des règles) : les règles tournent toujours, même quand l'IA répond.
+// Gravité finale = max(gravité IA, gravité des mots-clés) : les règles tournent toujours, même quand l'IA répond.
 // Un danger trouvé par mots-clés (gaz, fumée...) ne peut donc jamais descendre à LOW.
+// Choix B (Rachiid, 7 décembre 2026) : sans mot-clé trouvé, le défaut par catégorie (MEDIUM) ne compte pas
+// dans le max, et l'IA peut classer un petit problème en LOW. Le défaut ne sert qu'au repli, quand l'IA ne répond pas.
 export async function assessSeverity(input: SeverityInput, config?: AiConfig): Promise<SeverityAssessment> {
-  const rules = severityFromRules(input);
+  const { matched, ...rules } = severityFromRules(input);
   const ai = await callAi("/ai/severity", input, severityResultSchema, config);
   if (!ai) return { ...rules, source: "FALLBACK" };
+  if (!matched) return { ...ai, source: "AI" };
 
   const severity = finalSeverity(ai.severity, rules.severity);
   const signals = [...new Set([...ai.risk_signals, ...rules.risk_signals])].slice(0, 5);
