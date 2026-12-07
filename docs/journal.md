@@ -17,7 +17,7 @@ Modèle d'entrée :
 
 ---
 
-## 2026-12-07 · Données de démo : loyers, paiements et tickets dans db:seed (PR #à venir) · P1
+## 2026-12-07 · Données de démo : loyers, paiements et tickets dans db:seed (PR #22) · P1
 
 **Objectif** : que la démo du 8 décembre montre des écrans remplis et variés dès la connexion : loyers payés, partiels,
 en retard et à venir, et des tickets dans plusieurs statuts et gravités, avec leur historique. Code écrit par Claude,
