@@ -48,6 +48,9 @@ def ask_json(system, data):
             response_format={"type": "json_object"},  # valid JSON guaranteed, fields checked by the API
             temperature=0.2,
             max_completion_tokens=800,
+            # gpt-oss "thinks" before answering. Low effort: about half the tokens (free tier: 8,000 per minute)
+            # and a faster answer, with the same severities in our tests.
+            reasoning_effort="low",
         )
     except openai.APITimeoutError:
         log.warning("Groq timeout after %s s", TIMEOUT_SECONDS)

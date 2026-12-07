@@ -200,6 +200,7 @@ def test_groq_client_settings(model, client, monkeypatch):
     assert model.client_kwargs["timeout"] < 8  # answers before the API gives up
     assert model.client_kwargs["max_retries"] == 0
     assert model.call["model"] == llm.DEFAULT_MODEL
+    assert model.call["reasoning_effort"] == "low"  # fewer tokens: stays under the free-tier limit
 
     monkeypatch.setenv("GROQ_MODEL", "qwen/qwen3.8-27b")
     post(client, "/ai/severity", VALID["/ai/severity"])
