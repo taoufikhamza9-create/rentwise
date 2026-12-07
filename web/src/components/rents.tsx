@@ -5,11 +5,11 @@
 import { formatDate, formatMoney } from "@/lib/format";
 import { RENT_STATUS_COLORS, RENT_STATUS_LABELS, type Payment, type RentStatus } from "@/lib/rents";
 import { useApi } from "@/lib/useApi";
-import { Empty, ErrorText, Loading } from "./ui";
+import { Empty, ErrorText, Loading, badgeClass } from "./ui";
 
 export function RentStatusBadge({ status }: { status: RentStatus }) {
   return (
-    <span className={`rounded px-2 py-0.5 text-xs font-medium ${RENT_STATUS_COLORS[status]}`}>
+    <span className={`${badgeClass} ${RENT_STATUS_COLORS[status]}`}>
       {RENT_STATUS_LABELS[status]}
     </span>
   );

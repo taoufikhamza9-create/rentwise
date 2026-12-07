@@ -18,7 +18,7 @@ export default function ManageLayout({ children }: { children: ReactNode }) {
   return (
     <RequireRole roles={["ADMIN", "MANAGER"]}>
       <SubNav links={LINKS} />
-      {children}
+      <div className="mx-auto w-full max-w-6xl">{children}</div>
     </RequireRole>
   );
 }

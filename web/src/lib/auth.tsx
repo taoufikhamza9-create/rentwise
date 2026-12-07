@@ -47,7 +47,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
         <p role="alert" className="text-red-600">
           {error}
         </p>
-        <button type="button" onClick={retry} className="mt-4 rounded border px-3 py-1 hover:bg-gray-100">
+        <button type="button" onClick={retry} className="mt-4 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-50">
           Réessayer
         </button>
       </div>
@@ -55,7 +55,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   }
 
   if (!user) {
-    return <p className="p-8 text-gray-500">Chargement…</p>;
+    return <p className="animate-pulse p-8 text-sm text-slate-500">Chargement…</p>;
   }
 
   return <AuthContext.Provider value={{ user, logout }}>{children}</AuthContext.Provider>;

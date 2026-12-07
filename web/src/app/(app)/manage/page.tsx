@@ -1,17 +1,31 @@
 "use client";
 
-// Accueil provisoire de l'espace de gestion. Le tableau de bord d'Anas remplacera ce contenu.
+// Accueil de l'espace de gestion (ADMIN, MANAGER) : bienvenue et raccourcis vers les sections
+// (aucun appel à l'API ici). Action principale mise en avant : traiter les demandes.
 
 import { useAuth } from "@/lib/auth";
+import { PageTitle, ShortcutCard } from "@/components/ui";
 
 export default function Page() {
   const { user } = useAuth();
+  const firstName = user.full_name.split(" ")[0];
   return (
     <main className="p-8">
-      <h1 className="text-2xl font-bold">Espace de gestion</h1>
-      <p className="mt-2 text-gray-600">
-        Bonjour {user.full_name}, connecté en tant que {user.email} (rôle {user.role}).
+      <PageTitle>Bonjour {firstName}</PageTitle>
+      <p className="mt-1 text-slate-500">
+        {user.role === "ADMIN" ? "Votre parc en un coup d'œil." : "Les biens qui vous sont confiés."}
       </p>
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <ShortcutCard
+          href="/manage/tickets"
+          title="Demandes"
+          description="Les demandes de maintenance, les plus urgentes en premier."
+          highlight
+        />
+        <ShortcutCard href="/manage/rents" title="Loyers" description="Retards, paiements reçus, loyer du mois." />
+        <ShortcutCard href="/manage/leases" title="Baux" description="Baux en cours, à activer ou terminés." />
+        <ShortcutCard href="/manage/properties" title="Biens" description="Biens et logements." />
+      </div>
     </main>
   );
 }
