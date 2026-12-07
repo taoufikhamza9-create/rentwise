@@ -10,6 +10,7 @@ import { SubNav } from "@/components/SubNav";
 
 const LINKS = [
   { href: "/portal", label: "Accueil" },
+  { href: "/portal/tickets", label: "Mes demandes" },
   { href: "/portal/lease", label: "Mon bail" },
 ];
 
