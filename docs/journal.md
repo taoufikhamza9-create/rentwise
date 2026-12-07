@@ -17,7 +17,7 @@ Modèle d'entrée :
 
 ---
 
-## 2026-12-07 · CLAUDE.md à jour pour la gravité (PR #22) · P1
+## 2026-12-07 · CLAUDE.md à jour pour la gravité (PR #24) · P1
 
 **Objectif** : point non bloquant de la relecture d'Anas sur la PR #21 : la règle de CLAUDE.md disait encore
 « max(gravité IA, gravité des règles) », alors que le code applique l'option B.
