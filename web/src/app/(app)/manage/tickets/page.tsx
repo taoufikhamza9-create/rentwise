@@ -7,6 +7,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { CATEGORY_LABELS, SEVERITY_LABELS, TICKET_STATUS_LABELS, formatDateTime } from "@/lib/format";
+import { DONE_STATUSES, ticketPriority } from "@/lib/tickets";
 import { useApi } from "@/lib/useApi";
 import type { Severity, Ticket, TicketStatus } from "@/lib/types";
 import {
@@ -24,12 +25,6 @@ import {
 
 const STATUSES = Object.keys(TICKET_STATUS_LABELS) as TicketStatus[];
 const SEVERITIES = Object.keys(SEVERITY_LABELS) as Severity[];
-const DONE: TicketStatus[] = ["CLOSED", "CANCELLED"];
-
-function priority(t: Ticket): number {
-  const active = DONE.includes(t.status) ? 0 : 1;
-  return active * 10 + SEVERITIES.indexOf(t.severity);
-}
 
 export default function StaffTicketsPage() {
   const [status, setStatus] = useState<TicketStatus | "">("");
@@ -40,7 +35,7 @@ export default function StaffTicketsPage() {
   const { data, error } = useApi<{ tickets: Ticket[] }>(`/api/tickets${query.size ? `?${query}` : ""}`);
 
   // L'API renvoie les plus récentes d'abord ; le tri est stable, donc à priorité égale cet ordre est gardé.
-  const tickets = [...(data?.tickets ?? [])].sort((a, b) => priority(b) - priority(a));
+  const tickets = [...(data?.tickets ?? [])].sort((a, b) => ticketPriority(b) - ticketPriority(a));
 
   return (
     <main className="p-8">
@@ -89,7 +84,7 @@ export default function StaffTicketsPage() {
           </thead>
           <tbody>
             {tickets.map((t) => (
-              <tr key={t.id} className={t.severity === "URGENT" && !DONE.includes(t.status) ? "bg-red-50" : undefined}>
+              <tr key={t.id} className={t.severity === "URGENT" && !DONE_STATUSES.includes(t.status) ? "bg-red-50" : undefined}>
                 <td className={tdClass}>
                   <Link href={`/manage/tickets/${t.id}`} className="font-medium underline">
                     {t.reference}
