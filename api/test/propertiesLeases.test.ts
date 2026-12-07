@@ -95,6 +95,21 @@ const ids = (list: Array<{ id: string }>) => list.map((x) => x.id);
 
 const someAdmin: AuthUser = { id: "00000000-0000-4000-8000-000000000001", role: "ADMIN" };
 const someTenant: AuthUser = { id: "00000000-0000-4000-8000-000000000002", role: "TENANT" };
+const someManager: AuthUser = { id: "00000000-0000-4000-8000-000000000003", role: "MANAGER" };
+
+test("MANAGER : lecture seule, 403 sur l'ajout de logement et sur la création, l'activation, la résiliation de bail", async () => {
+  const lease = "00000000-0000-4000-8000-000000000010";
+  for (const path of [
+    `/api/properties/${lease}/units`,
+    "/api/leases",
+    `/api/leases/${lease}/activate`,
+    `/api/leases/${lease}/terminate`,
+  ]) {
+    const res = await api("POST", path, someManager, {});
+    assert.equal(res.status, 403, path);
+    assert.equal((await res.json()).error.code, "FORBIDDEN");
+  }
+});
 
 test("sans jeton : 401 ; locataire sur les biens : 403", async () => {
   assert.equal((await api("GET", "/api/properties", null)).status, 401);
@@ -214,16 +229,15 @@ test("affectation d'un gestionnaire : seul le propriétaire, et seulement un MAN
 
 // --- Logements --------------------------------------------------------------------
 
-test("ajout d'un logement : 404 hors de ses biens, 409 si le libellé existe", withDb, async () => {
-  for (const who of [adminB, managerB]) {
-    assert.equal((await api("POST", `/api/properties/${propA}/units`, who, { label: "X9" })).status, 404);
-  }
+test("ajout d'un logement : ADMIN seulement, 404 hors de ses biens, 409 si le libellé existe", withDb, async () => {
+  assert.equal((await api("POST", `/api/properties/${propA}/units`, managerA, { label: "X9" })).status, 403);
+  assert.equal((await api("POST", `/api/properties/${propA}/units`, adminB, { label: "X9" })).status, 404);
   assert.equal((await sql("SELECT 1 FROM units WHERE property_id = $1 AND label = 'X9'", [propA])).length, 0);
 
-  const res = await api("POST", `/api/properties/${propA}/units`, managerA, { label: "A2", floor: 1 });
+  const res = await api("POST", `/api/properties/${propA}/units`, adminA, { label: "A2", floor: 1 });
   assert.equal(res.status, 201);
   assert.equal((await res.json()).unit.property_id, propA);
-  assert.equal((await api("POST", `/api/properties/${propA}/units`, managerA, { label: "A2" })).status, 409);
+  assert.equal((await api("POST", `/api/properties/${propA}/units`, adminA, { label: "A2" })).status, 409);
 });
 
 // --- Baux ---------------------------------------------------------------------------
@@ -235,10 +249,11 @@ const LEASE = { start_date: "2026-01-01", end_date: "2028-06-30", monthly_rent: 
 test("création de bail : logement et locataire vérifiés, créé en PENDING", withDb, async () => {
   const create = (who: AuthUser, body: object) => api("POST", "/api/leases", who, { ...LEASE, ...body });
 
-  assert.equal((await create(managerA, { unit_id: unitB1, tenant_id: tenantT.id })).status, 404); // logement d'un autre
-  assert.equal((await create(managerA, { unit_id: unitA1, tenant_id: managerB.id })).status, 404); // pas un locataire
+  assert.equal((await create(managerA, { unit_id: unitA1, tenant_id: tenantT.id })).status, 403); // MANAGER : lecture seule
+  assert.equal((await create(adminA, { unit_id: unitB1, tenant_id: tenantT.id })).status, 404); // logement d'un autre
+  assert.equal((await create(adminA, { unit_id: unitA1, tenant_id: managerB.id })).status, 404); // pas un locataire
 
-  const res = await create(managerA, { unit_id: unitA1, tenant_id: tenantT.id });
+  const res = await create(adminA, { unit_id: unitA1, tenant_id: tenantT.id });
   assert.equal(res.status, 201);
   const { lease } = await res.json();
   assert.equal(lease.status, "PENDING");
@@ -271,12 +286,13 @@ test("activation : PENDING → ACTIVE, refusée si le logement a déjà un bail 
   const activate = (who: AuthUser, leaseId: string) => api("POST", `/api/leases/${leaseId}/activate`, who);
 
   assert.equal((await activate(tenantT, leaseT)).status, 403);
+  assert.equal((await activate(managerA, leaseT)).status, 403); // MANAGER : lecture seule
   assert.equal((await activate(adminB, leaseT)).status, 404);
 
-  const res = await activate(managerA, leaseT);
+  const res = await activate(adminA, leaseT);
   assert.equal(res.status, 200);
   assert.equal((await res.json()).lease.status, "ACTIVE");
-  assert.equal((await activate(managerA, leaseT)).status, 409); // déjà actif
+  assert.equal((await activate(adminA, leaseT)).status, 409); // déjà actif
 
   const second = await api("POST", "/api/leases", adminA, { ...LEASE, unit_id: unitA1, tenant_id: tenantU.id });
   leaseU = (await second.json()).lease.id;
@@ -314,11 +330,32 @@ test("résiliation : bail en cours → TERMINATED, puis le logement peut reprend
   const terminate = (who: AuthUser) => api("POST", `/api/leases/${leaseT}/terminate`, who);
 
   assert.equal((await terminate(tenantT)).status, 403);
+  assert.equal((await terminate(managerA)).status, 403); // MANAGER : lecture seule
   assert.equal((await terminate(adminB)).status, 404);
-  const res = await terminate(managerA);
+  const res = await terminate(adminA);
   assert.equal(res.status, 200);
   assert.equal((await res.json()).lease.status, "TERMINATED");
-  assert.equal((await terminate(managerA)).status, 409); // déjà terminé
+  assert.equal((await terminate(adminA)).status, 409); // déjà terminé
 
   assert.equal((await api("POST", `/api/leases/${leaseU}/activate`, adminA)).status, 200);
+});
+
+// --- Listes pour les formulaires ------------------------------------------------------
+
+test("listes de personnes : rôles autorisés", async () => {
+  assert.equal((await api("GET", "/api/managers", someTenant)).status, 403);
+  assert.equal((await api("GET", "/api/managers", { ...someAdmin, role: "MANAGER" })).status, 403);
+  assert.equal((await api("GET", "/api/tenants", someTenant)).status, 403);
+  assert.equal((await api("GET", "/api/tenants", { ...someAdmin, role: "MANAGER" })).status, 403);
+});
+
+test("listes de personnes : seulement le bon rôle, sans données sensibles", withDb, async () => {
+  const managers = (await (await api("GET", "/api/managers", adminA)).json()).managers;
+  assert.ok(ids(managers).includes(managerA.id));
+  assert.ok(!ids(managers).includes(tenantT.id) && !ids(managers).includes(adminA.id));
+  assert.deepEqual(Object.keys(managers[0]).sort(), ["email", "full_name", "id"]);
+
+  const tenants = (await (await api("GET", "/api/tenants", adminA)).json()).tenants;
+  assert.ok(ids(tenants).includes(tenantT.id) && ids(tenants).includes(tenantU.id));
+  assert.ok(!ids(tenants).includes(managerA.id));
 });

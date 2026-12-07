@@ -80,6 +80,56 @@ notifications de retard (P1, Should Have).
 
 ---
 
+## 2026-12-06 · Écrans biens, logements, baux, page « mon bail » et bandeau d'urgence (PR #17) · P2
+
+**Objectif** : J3 de P2, partie écrans (sur l'API de la PR #13), et le bandeau d'urgence du J5.
+
+**Ce qui a été fait**
+- `/manage/properties` : liste des biens ; ADMIN ajoute un bien.
+- `/manage/properties/[id]` : détail ; ADMIN modifie le bien et affecte ou retire un gestionnaire ;
+  ADMIN et MANAGER ajoutent un logement ; liste des baux du bien.
+- `/manage/leases` : liste des baux avec filtre par statut, boutons « Activer » et « Résilier » (avec confirmation),
+  formulaire de création (bien → logement, locataire, dates, loyer, échéance, jours de grâce).
+- `/portal/lease` : « Mon bail » pour le locataire (bail en cours, puis l'historique).
+- Bandeau « En cas de danger… appelez le 15 ou le 112 » en haut de toutes les pages du portail.
+- Liens de navigation dans `/manage` et `/portal`.
+- API : `GET /api/managers` (ADMIN) et `GET /api/tenants` (ADMIN, MANAGER) pour les listes des formulaires,
+  comptes actifs seulement, id, nom et e-mail.
+
+**Fichiers touchés** : `web/src/app/(app)/manage/**`, `web/src/app/(app)/portal/{layout.tsx,lease/page.tsx}`,
+`web/src/components/{ui.tsx,SubNav.tsx,EmergencyBanner.tsx}`, `web/src/lib/{types.ts,useApi.ts,format.ts}`,
+`api/src/routes/people.ts`, `api/src/app.ts`, `api/test/propertiesLeases.test.ts`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Le front n'affiche que ce que l'API renvoie* : le filtre par propriétaire est dans l'API. Les boutons réservés
+  à ADMIN sont cachés aux autres rôles, mais c'est l'API qui refuse vraiment (403 ou 404).
+- *Un petit hook `useApi(path)`* : chargement, erreur et `reload()` après une action, écrit une fois pour toutes les pages.
+- *Erreurs de l'API affichées telles quelles* (« Bien introuvable », « Ce logement a déjà un bail actif… ») :
+  elles sont déjà en français et expliquent quoi faire.
+- *Dates affichées sans passer par `Date`* : « 2026-01-01 » devient « 01/01/2026 » par découpage, jamais la veille.
+- *Bandeau dans le layout du portail* : présent sur chaque page sans rien ajouter page par page.
+
+**Comment tester** : API en local (`npm run dev` dans `api/`), front (`npm run dev` dans `web/`), se connecter en
+admin : créer un bien, un logement, affecter le gestionnaire, créer un bail puis l'activer ; se connecter en locataire
+(autre onglet) : « Mon bail » et le bandeau. `npm run build` et `npx eslint src` OK dans `web/`.
+
+**Reste à faire** : tableau de bord (accueil de `/manage`, J5).
+
+**Après la relecture de P1 sur la PR #13**
+- Ajouter un logement et créer, activer ou résilier un bail sont réservés à l'ADMIN dans l'API. Les écrans suivent :
+  le formulaire « Ajouter un logement », le formulaire de création de bail et la colonne Actions (Activer, Résilier)
+  ne s'affichent que pour l'ADMIN. Le MANAGER voit les biens, logements et baux en lecture seule.
+- Pourquoi cacher et pas seulement laisser l'API refuser : un bouton qui répond toujours 403 est un piège pour
+  l'utilisateur. L'API reste la vraie protection (403 même si on appelle la route à la main).
+- Comment tester : se connecter en gestionnaire, aucun bouton d'écriture sur un bien ni dans « Baux » ; en admin,
+  tout est là.
+- `GET /api/tenants` réservé à l'ADMIN (point 4 de la relecture, corrigé par Claude pour Rachiid le 7 décembre) :
+  seul l'ADMIN crée un bail, donc le MANAGER n'a plus besoin de la liste de tous les locataires (nom, e-mail).
+  Loi 09-08 : on ne montre pas les données d'un locataire à un gestionnaire qui ne gère pas son bien.
+  Test : un MANAGER reçoit 403.
+
+---
+
 ## 2026-12-06 · API biens, affectations, logements et baux (PR #13) · P2
 
 **Objectif** : J3 de P2, partie API. Le personnel gère ses biens, leurs gestionnaires, leurs logements et leurs baux ;
@@ -118,6 +168,66 @@ Sans TEST_DATABASE_URL, les 11 tests de routes sont sautés et les autres passen
 
 **Reste à faire** : listes des gestionnaires et des locataires pour les formulaires ; écrans de gestion sous
 `/manage` et page « mon bail » sous `/portal` (PR suivante).
+
+**Après la relecture de P1**
+- Rôles alignés sur le doc du J1 : ajouter un logement et créer, activer ou résilier un bail = ADMIN seulement
+  (`adminOnly` au lieu de `staff`). Le MANAGER garde la lecture (biens, logements, baux de ses biens affectés).
+- Tests adaptés : les écritures passent par l'ADMIN propriétaire, et un MANAGER reçoit 403. Nouveau test sans base :
+  MANAGER sur les 4 routes d'écriture → 403 `FORBIDDEN`. `npm test` : 32 tests, tous passent (base de test comprise).
+- Prochaine PR : PATCH des logements et des baux, filtre `?status` sur la liste des baux.
+
+---
+
+## 2026-12-04 · Repli de l'IA dans l'API : règles de gravité, checklists fixes, gabarits (PR #11) · P2
+
+**Objectif** : fin du J2 de P2. L'API sait produire seule les 3 réponses du contrat IA (gravité, checklist,
+message de suivi), au format du doc du J1, pour le jour où Flask ne répond pas (option B de la PR #7).
+
+**Ce qui a été fait**
+- `api/src/ai/contract.ts` : valeurs permises (catégories, gravités, statuts, 9 codes `risk_signals`),
+  types d'entrée et schémas Zod des 3 sorties, avec les longueurs du contrat.
+- `severityFromRules()` : mots-clés FR/EN → gravité et codes `risk_signals` (0 à 5). « fuite », « fuit », « bouché »,
+  « pas d'eau chaude » → HIGH ; gaz, fumée, étincelles, inondation… → URGENT ; MEDIUM par défaut, LOW seulement pour GENERAL.
+- `finalSeverity(ai, rules)` : la plus haute des deux.
+- `fallback/checklists.json` : un `safety_warning` et 3 ou 4 `steps: [{ order, text }]` par catégorie, plus une
+  checklist URGENT (se protéger et prévenir, aucune réparation).
+- `fallback/templates.ts` : `title` + `message` pour chaque statut, sans rien inventer.
+- 16 tests `node:test` (aucune base, aucun Flask) : chaque sortie est vérifiée avec le schéma Zod du contrat.
+
+**Fichiers touchés** : `api/src/ai/contract.ts`, `api/src/ai/fallback/{severityRules.ts,checklist.ts,checklists.json,templates.ts}`,
+`api/test/aiFallback.test.ts`, `api/package.json` (zod), `api/tsconfig.json` (`resolveJsonModule`), `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Le repli vit dans l'API, pas dans Flask* : si Flask est en panne, des règles rangées dans Flask ne servent à rien.
+  Créer un ticket ne doit jamais échouer à cause de l'IA.
+- *Zod (nouvelle dépendance)* : CLAUDE.md impose de vérifier chaque réponse de Flask. Les mêmes schémas vérifient
+  aujourd'hui le repli et, au J4, la réponse du modèle : un seul endroit décrit le contrat.
+- *Expressions précises d'abord, un passage compté une fois* : « fuite de gaz » donne GAS_SMELL sans donner aussi
+  WATER_LEAK, et « pas d'eau chaude » ne compte pas comme « pas d'eau ».
+- *Mot-clé en début de mot, sans accents ni majuscules* : « ÉTINCELLES » est trouvé, « fireplace » n'est pas un feu.
+- *Le danger ne descend jamais* : gravité finale = max(IA, règles). Si le modèle dit LOW pour une odeur de gaz, on garde URGENT.
+- *Rien d'inventé dans les gabarits* : créneau, technicien et note n'apparaissent que s'ils sont envoyés.
+  Le message reste un brouillon relu par le personnel avant publication.
+- *Longueurs du contrat toujours tenues* : au plus 5 codes, la rationale s'arrête avant 300 caractères,
+  le message est coupé à 500 (la note, placée en dernier, est la partie coupée).
+
+**Comment tester** : `npm test` dans `api/` (30 tests, dont 17 pour le repli). `npm run build` copie aussi
+`checklists.json` dans `dist/`.
+
+**Reste à faire** : J4, le client API → Flask (délai de 8 s, réponse vérifiée par ces schémas Zod, repli avec
+`source = 'FALLBACK'`) et le branchement de Groq dans Flask.
+
+**Après la relecture de P1**
+- 4 exemples du cahier des charges donnaient une gravité trop basse : des mots-clés de la PR #7 s'étaient perdus au
+  passage en TypeScript. Rajoutés : `flaque`, `eau stagne`, `water pooling`, `puddle` → HIGH (WATER_LEAK) ;
+  `radiateur froid`, `not warming`, `heating not working` → HIGH (NO_HEATING) ; `en panne`, `ne fonctionne plus`,
+  `ne marche plus`, `not working`, `stopped working`, `broken` → HIGH ; `fuite active`, `active leak` → URGENT,
+  placés avant `fuite` / `leak` pour ne pas être effacés par eux.
+- Un test par exemple du cahier des charges, en français et en anglais, pour que ça ne se reperde pas.
+- Confirmé par P1 : « pas d'eau chaude » sous NO_HEATING ; `bouché` et `panne de courant` sans code ;
+  `scheduled_for` mis en forme une seule fois par le code des tickets, puis envoyé tel quel au gabarit et à l'IA.
+- Limite connue, acceptée : les règles ne comprennent pas la négation (« pas de fumée » donne URGENT).
+  On préfère trop d'alerte que pas assez, et le personnel peut corriger la gravité.
 
 ---
 
