@@ -17,6 +17,76 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-07 · Tickets et cycle de vie (PR #20) · P1
+
+**Objectif** : le cœur de la démo. Le locataire signale un problème, l'API estime la gravité et propose une checklist
+(IA ou repli), puis le personnel fait avancer le ticket jusqu'à la clôture. Code écrit par Claude, relu par Rachiid.
+
+**Ce qui a été fait**
+- Migration `004_tickets.sql` : types `ticket_status`, `ticket_category`, `severity`, `ai_source` ; tables `tickets`,
+  `ticket_checklists` (1 pour 1, étapes en jsonb), `ticket_events` (historique). Référence lisible `RW-0001` par une séquence.
+- `api/src/tickets/ticketTransitions.ts` : la machine à états du doc du J1 (7 statuts, 11 passages, rôle par passage),
+  seul endroit où les passages sont définis. `findTransition` (refus) et `allowedTransitions` (boutons du front).
+- `api/src/ai/client.ts` : appel API → Flask (`AI_SERVICE_URL`, en-tête `X-Internal-Key`), délai 8 s, réponse validée
+  par les schémas Zod du contrat (PR #11). Échec = `null`, et le repli par règles prend le relais (`source = 'FALLBACK'`).
+  `assessSeverity` = max(gravité IA, gravité des règles) ; `buildChecklist` n'appelle pas l'IA pour un ticket URGENT.
+- `api/src/routes/tickets.ts` :
+  - `POST /api/tickets` `{ category, title, description, location?, lease_id? }` (TENANT) : sur son bail ACTIVE.
+    Gravité puis checklist, puis en une transaction : ticket, checklist, événement de création (aucun → OPEN).
+  - `GET /api/tickets?status=&severity=&category=&property_id=` (3 rôles) : chacun ne voit que ses tickets.
+  - `GET /api/tickets/:id` (3 rôles) : ticket, checklist, historique et `allowed_transitions` pour l'appelant.
+  - `POST /api/tickets/:id/transition` `{ to, note?, technician_name?, technician_phone?, scheduled_for? }` :
+    409 `INVALID_TRANSITION` si la machine à états refuse ; vers SCHEDULED, technicien et créneau obligatoires ;
+    IN_PROGRESS → RESOLVED, note obligatoire. Une ligne `ticket_events` par passage.
+  - `PATCH /api/tickets/:id/severity` `{ severity, reason }` (ADMIN, MANAGER) : source STAFF, événement SEVERITY_CHANGE.
+  - `PATCH /api/tickets/:id/assignment` `{ technician_name?, technician_phone?, scheduled_for? }` (ADMIN, MANAGER) :
+    sans changer de statut, événement ASSIGNMENT.
+- 22 tests : 13 routes sur la base de test (dont « un autre utilisateur reçoit 404 » sur chaque route et le cycle de vie
+  complet), 4 sur la machine à états, 5 sur le client IA contre un faux Flask (réponse valide, max avec les règles,
+  erreur 502, JSON hors contrat, délai dépassé).
+
+**Fichiers touchés** : `api/db/migrations/004_tickets.sql`, `api/src/tickets/ticketTransitions.ts`, `api/src/ai/client.ts`,
+`api/src/routes/tickets.ts`, `api/src/app.ts`, `api/src/env.ts`, `api/test/tickets.test.ts`,
+`api/test/ticketTransitions.test.ts`, `api/test/aiClient.test.ts`, `api/test/setup.ts`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Machine à états dans une table de données*, pas dans des `if` : la règle se lit d'un coup d'œil (de, vers, qui,
+  condition), la même table refuse côté API et donne les boutons côté front. Tout autre passage : 409.
+- *Passage refusé = 409, pas 403* : le rôle a le droit d'agir sur ce ticket, c'est l'état du ticket qui ne le permet pas
+  (doc du J1). Un ticket d'un autre reste 404.
+- *Verrou `SELECT ... FOR UPDATE` puis `UPDATE ... WHERE t.status = <statut lu>`* : deux clics en même temps ne font pas
+  deux passages ; le second voit le nouveau statut et est refusé.
+- *L'IA est appelée avant la transaction* : on ne garde pas une connexion à la base pendant 8 s. Si Flask est absent,
+  en erreur, trop lent ou hors contrat, le repli répond : créer un ticket n'échoue jamais à cause de l'IA.
+- *Les règles tournent toujours* : gravité finale = max(IA, règles). Si les règles l'emportent, leur explication
+  (mots-clés trouvés) est gardée. Un « odeur de gaz » ne peut pas sortir en LOW, même si le modèle se trompe.
+- *La création est un événement* (aucun → OPEN) : l'historique du ticket commence au signalement.
+- *Créneau avec fuseau obligatoire* (`2026-12-09T10:00:00+01:00`) : stocké en `timestamptz`, aucune ambiguïté d'heure.
+- *Cloisonnement* : comme les loyers, ticket → bail `l` → logement `u` → bien `p`,
+  `PROPERTY_SCOPE OR ($2 = 'TENANT' AND l.tenant_id = $1)`. Création : `INSERT ... SELECT` sur le bail actif de l'appelant.
+
+**Choix ouverts (à trancher par l'équipe)**
+1. `lease_id` à la création. A (fait) : facultatif, le bail ACTIVE du locataire est pris par défaut (400 s'il en a
+   plusieurs) ; formulaire plus simple. B : obligatoire ; plus explicite, mais le front doit d'abord charger les baux.
+2. TROUBLESHOOTING → SCHEDULED. A (fait) : pas besoin que le locataire ait répondu « besoin d'une visite » ; le personnel
+   peut décider seul, et la démo ne dépend pas de la route checklist de P2. B : exiger `needs_visit = true` ;
+   plus fidèle au doc, mais bloque tant que `PATCH /api/tickets/:id/checklist` n'existe pas.
+
+**Comment tester** (PowerShell, dans `api/`, une commande par ligne)
+```
+npm run migrate
+npm test
+```
+Attendu : la migration `004_tickets.sql` appliquée, tous les tests au vert (les tests de routes ont besoin de
+`TEST_DATABASE_URL` ; appliquer aussi la migration sur la branche Neon de test). Sans `AI_SERVICE_URL`, la gravité
+et la checklist viennent du repli (`severity_source = FALLBACK`).
+
+**Reste à faire** : messages de suivi (`status_updates`, brouillon à chaque passage), notifications (TICKET_NEW,
+TICKET_URGENT), note libre (`POST /api/tickets/:id/notes`), checklist du locataire (P2), écrans du front,
+tickets dans `db:seed`.
+
+---
+
 ## 2026-12-06 · API loyers et paiements (PR #18) · P1
 
 **Objectif** : routes des loyers sur la migration 003 : créer le loyer d'un mois, le lire avec son statut calculé,

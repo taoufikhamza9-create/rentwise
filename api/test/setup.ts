@@ -20,3 +20,8 @@ if (!process.env.TEST_DATABASE_URL) {
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgres://test:test@localhost:5432/test";
 process.env.FRONT_URL = "https://rentwise.vercel.app";
 process.env.JWT_SECRET = "test-secret-only-for-tests";
+
+// Pas d'appel à Flask pendant les tests de routes : le repli par règles est utilisé (source = 'FALLBACK').
+// Le client IA est testé à part, contre un faux Flask (test/aiClient.test.ts).
+process.env.AI_SERVICE_URL = "";
+process.env.INTERNAL_API_KEY = "";
