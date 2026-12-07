@@ -17,6 +17,32 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-07 · Tableau de bord de l'espace de gestion (PR #31) · P2
+
+**Objectif** : à la connexion, le bailleur ou le gestionnaire voit tout de suite ce qui demande son attention.
+
+**Ce qui a été fait**
+- `/manage` : quatre chiffres cliquables (demandes urgentes en cours, visites à planifier, loyers en retard avec le montant
+  à recouvrer, part des loyers du mois encaissée), la liste « À traiter en priorité » (5 demandes en cours les plus graves),
+  puis les cartes de raccourcis.
+- `web/src/lib/tickets.ts` : ordre de priorité des demandes partagé entre la liste et le tableau de bord.
+
+**Fichiers touchés** : `web/src/app/(app)/manage/page.tsx`, `web/src/app/(app)/manage/tickets/page.tsx`, `web/src/lib/tickets.ts`.
+
+**Choix et justification (pour l'oral)**
+- Aucune nouvelle route : la page relit les demandes et les loyers que l'API laisse déjà voir (cloisonnement inchangé :
+  un gestionnaire ne compte que ses biens affectés) et fait les totaux dans le navigateur. Suffisant pour le volume de la démo ;
+  avec beaucoup de données, on ferait une route de statistiques calculées en SQL.
+- Chiffre en rouge seulement quand il y a quelque chose à faire : la couleur porte un sens.
+
+**Comment tester**
+- `cd web; npx tsc --noEmit; npx eslint src; npm run build` : sans erreur.
+- En gestionnaire : les chiffres correspondent aux pages Demandes et Loyers ; un clic ouvre la bonne page.
+
+**Reste à faire** : rien.
+
+---
+
 ## 2026-12-07 · Nouvelle charte graphique : fond clair, couleur principale à 10 % (PR #30) · P2
 
 **Objectif** : une interface plus agréable et plus lisible pour la démo : fond clair, cartes blanches,
