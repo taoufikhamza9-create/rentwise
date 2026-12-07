@@ -3,6 +3,9 @@ import os
 
 from flask import Flask, jsonify, request
 
+import prompts
+from llm import AIError, ask_json
+
 app = Flask(__name__)
 
 # Allowed values, from the day-1 contract (same as the API and the database).
@@ -52,6 +55,12 @@ def validation_error(e):
     return error("VALIDATION_ERROR", str(e), 400)
 
 
+@app.errorhandler(AIError)
+def ai_error(e):
+    # Any model problem: an error status, and the API uses its fallback.
+    return error(e.code, str(e), e.status)
+
+
 @app.before_request
 def require_internal_key():
     # Only the API may call /ai/* routes. /health stays open for Railway.
@@ -88,41 +97,38 @@ def health():
     return jsonify(status="ok")
 
 
-# The 3 AI routes. Flask only calls the model; the fallback rules live in the API.
-# Until the model is connected (day 4), each route validates its input and then
-# answers 503 AI_UNAVAILABLE, so the API switches to its fallback.
-
-def ai_unavailable():
-    return error("AI_UNAVAILABLE", "AI model is not connected yet", 503)
-
+# The 3 AI routes. Flask checks the input, asks the model (Groq) and returns its JSON answer.
+# The fallback rules live in the API, which also checks the answer with its Zod schemas.
+# No GROQ_API_KEY, timeout, model error or non-JSON answer: an error status (see llm.py).
 
 @app.post("/ai/severity")
 def severity():
-    read_body(
+    body = read_body(
         required=["title", "description", "category"],
         optional=["location"],
         enums={"category": CATEGORIES},
     )
-    return ai_unavailable()
+    return jsonify(ask_json(prompts.SEVERITY, body))
 
 
 @app.post("/ai/checklist")
 def checklist():
-    read_body(
+    body = read_body(
         required=["title", "description", "category", "severity"],
         enums={"category": CATEGORIES, "severity": SEVERITIES},
     )
-    return ai_unavailable()
+    return jsonify(ask_json(prompts.CHECKLIST, body))
 
 
 @app.post("/ai/status-update")
 def status_update():
-    read_body(
+    body = read_body(
         required=["reference", "title", "to_status"],
         optional=["from_status", "technician_name", "scheduled_for", "note"],
         enums={"from_status": STATUSES, "to_status": STATUSES},
     )
-    return ai_unavailable()
+    # Absent optional fields are left out: the model cannot "fill" a time or a name that is not there.
+    return jsonify(ask_json(prompts.STATUS_UPDATE, {k: v for k, v in body.items() if v is not None}))
 
 
 if __name__ == "__main__":
