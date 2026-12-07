@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, getToken, login } from "@/lib/api";
+import { ErrorText, Field, Logo, buttonClass, inputClass } from "@/components/ui";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -31,46 +32,37 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex flex-1 items-center justify-center p-8">
-      <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-4 rounded-lg border p-6 shadow-sm">
-        <h1 className="text-2xl font-bold">RentWise</h1>
-        <p className="text-sm text-gray-600">Connectez-vous pour continuer.</p>
+    <main className="flex flex-1 flex-col items-center justify-center p-8">
+      <Logo />
+      <p className="mt-2 text-sm text-slate-500">Baux, loyers et demandes de maintenance, au même endroit.</p>
+      <form onSubmit={handleSubmit} className="mt-6 w-full max-w-sm space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h1 className="text-lg font-semibold text-slate-900">Connexion</h1>
 
-        <label className="block">
-          <span className="text-sm font-medium">E-mail</span>
+        <Field label="E-mail">
           <input
             type="email"
             required
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded border px-3 py-2"
+            className={inputClass}
           />
-        </label>
+        </Field>
 
-        <label className="block">
-          <span className="text-sm font-medium">Mot de passe</span>
+        <Field label="Mot de passe">
           <input
             type="password"
             required
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded border px-3 py-2"
+            className={inputClass}
           />
-        </label>
+        </Field>
 
-        {error && (
-          <p role="alert" className="text-sm text-red-600">
-            {error}
-          </p>
-        )}
+        <ErrorText message={error} />
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full rounded bg-black px-3 py-2 text-white disabled:opacity-50"
-        >
+        <button type="submit" disabled={loading} className={`${buttonClass} w-full`}>
           {loading ? "Connexion…" : "Se connecter"}
         </button>
       </form>

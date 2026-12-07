@@ -24,6 +24,7 @@ import {
   tableClass,
   tdClass,
   thClass,
+  selectClass,
 } from "@/components/ui";
 
 const STATUSES: LeaseStatus[] = ["PENDING", "ACTIVE", "EXPIRED", "TERMINATED"];
@@ -61,7 +62,7 @@ export default function LeasesPage() {
 
       <div className="mt-4 flex items-center gap-2 text-sm">
         <span className="text-gray-600">Statut :</span>
-        <select value={filter} onChange={(e) => setFilter(e.target.value as LeaseStatus | "")} className="rounded border px-2 py-1">
+        <select value={filter} onChange={(e) => setFilter(e.target.value as LeaseStatus | "")} className={selectClass}>
           <option value="">Tous</option>
           {STATUSES.map((s) => (
             <option key={s} value={s}>

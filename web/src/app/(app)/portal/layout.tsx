@@ -20,7 +20,7 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
     <RequireRole roles={["TENANT"]}>
       <EmergencyBanner />
       <SubNav links={LINKS} />
-      {children}
+      <div className="mx-auto w-full max-w-6xl">{children}</div>
     </RequireRole>
   );
 }

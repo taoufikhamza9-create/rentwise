@@ -34,6 +34,7 @@ import {
   tableClass,
   tdClass,
   thClass,
+  selectClass,
 } from "@/components/ui";
 import { PaymentList, RentStatusBadge } from "@/components/rents";
 
@@ -60,7 +61,7 @@ export default function RentsPage() {
 
       <div className="mt-4 flex items-center gap-2 text-sm">
         <span className="text-gray-600">Statut :</span>
-        <select value={filter} onChange={(e) => setFilter(e.target.value as RentStatus | "")} className="rounded border px-2 py-1">
+        <select value={filter} onChange={(e) => setFilter(e.target.value as RentStatus | "")} className={selectClass}>
           <option value="">Tous</option>
           {RENT_STATUSES.map((s) => (
             <option key={s} value={s}>

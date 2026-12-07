@@ -19,6 +19,7 @@ import {
   tableClass,
   tdClass,
   thClass,
+  selectClass,
 } from "@/components/ui";
 
 const STATUSES = Object.keys(TICKET_STATUS_LABELS) as TicketStatus[];
@@ -47,7 +48,7 @@ export default function StaffTicketsPage() {
 
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
         <span className="text-gray-600">Statut :</span>
-        <select value={status} onChange={(e) => setStatus(e.target.value as TicketStatus | "")} className="rounded border px-2 py-1">
+        <select value={status} onChange={(e) => setStatus(e.target.value as TicketStatus | "")} className={selectClass}>
           <option value="">Tous</option>
           {STATUSES.map((s) => (
             <option key={s} value={s}>
@@ -56,7 +57,7 @@ export default function StaffTicketsPage() {
           ))}
         </select>
         <span className="ml-2 text-gray-600">Gravité :</span>
-        <select value={severity} onChange={(e) => setSeverity(e.target.value as Severity | "")} className="rounded border px-2 py-1">
+        <select value={severity} onChange={(e) => setSeverity(e.target.value as Severity | "")} className={selectClass}>
           <option value="">Toutes</option>
           {SEVERITIES.map((s) => (
             <option key={s} value={s}>

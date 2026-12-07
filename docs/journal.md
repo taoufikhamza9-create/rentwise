@@ -17,6 +17,46 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-07 · Nouvelle charte graphique : fond clair, couleur principale à 10 % (PR #30) · P2
+
+**Objectif** : une interface plus agréable et plus lisible pour la démo : fond clair, cartes blanches,
+une seule couleur principale (sarcelle) réservée aux actions, environ 10 % de l'écran.
+
+**Ce qui a été fait**
+- `globals.css` : couleur principale `primary` (7 nuances, un seul endroit à changer), fond gris très clair,
+  bordures gris clair par défaut, police Geist (Arial était forcé), liens et focus en couleur principale. Mode sombre retiré (fond clair demandé).
+- `components/ui.tsx` : sections en cartes blanches, tableaux en cartes avec en-tête gris, pastilles arrondies,
+  champs et listes déroulantes avec focus visible, bouton principal en couleur principale, bouton secondaire blanc.
+  Nouveaux : `Logo`, `ShortcutCard`, `selectClass`, `badgeClass`.
+- En-tête : logo, cloche avec icône, initiales et rôle de l'utilisateur. Menu : onglet actif souligné en couleur principale.
+  Contenu centré (largeur max) sous le menu ; bandeau d'urgence aligné.
+- Bandeau d'urgence du portail : icône, phrase courte (« Gaz, fumée, inondation ou choc électrique ? Sortez du logement
+  et appelez les secours… ») et deux boutons d'appel rouges « 15 Secours » et « 112 Urgences » (lien tel:, un appui sur téléphone).
+  Rouge = danger, pas la couleur principale.
+- Connexion : carte centrée avec le logo. Accueils `/portal` et `/manage` : « Bonjour Prénom » et cartes de raccourcis
+  (action principale mise en avant : « Signaler un problème » / « Demandes »), au lieu du texte provisoire.
+
+**Fichiers touchés** : `web/src/app/globals.css`, `web/src/components/ui.tsx`, `SubNav.tsx`, `EmergencyBanner.tsx`,
+`Notifications.tsx`, `rents.tsx`, `web/src/app/(app)/layout.tsx`, layouts et accueils `/manage` et `/portal`,
+`login/page.tsx`, filtres des pages Demandes, Baux, Loyers, `lib/auth.tsx`.
+
+**Choix et justification (pour l'oral)**
+- Règle 60-30-10 : 60 % fond clair, 30 % surfaces blanches et texte, 10 % couleur principale, uniquement là où on agit
+  (bouton principal, onglet actif, liens). L'œil trouve tout de suite l'action à faire.
+- Les couleurs de statut (vert payé, rouge retard ou urgent, ambre…) ne changent pas : elles portent un sens.
+  C'est pour ça que la couleur principale est la sarcelle : elle ne se confond avec aucun statut.
+- Bouton principal en nuance 700 : texte blanc lisible (contraste suffisant pour l'accessibilité).
+- Changement fait presque entièrement dans les composants partagés (`ui.tsx`) : aucune logique ni appel à l'API modifié,
+  pas de nouvelle dépendance.
+
+**Comment tester**
+- `cd web; npx tsc --noEmit; npx eslint src; npm run build` : sans erreur.
+- `npm run dev`, puis connexion, accueil, Demandes, une demande, Loyers, en gestionnaire et en locataire.
+
+**Reste à faire** : rien pour cette tâche ; d'autres couleurs possibles en changeant les 7 valeurs `--color-primary-*`.
+
+---
+
 ## 2026-12-07 · Écrans des loyers et des notifications (PR #29) · P1
 
 **Objectif** : montrer en démo ce que l'API sait déjà faire pour les loyers (PR #18) et les notifications (PR #23) :
