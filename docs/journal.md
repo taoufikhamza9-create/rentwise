@@ -17,6 +17,54 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-07 · Écrans des loyers et des notifications (PR #29) · P1
+
+**Objectif** : montrer en démo ce que l'API sait déjà faire pour les loyers (PR #18) et les notifications (PR #23) :
+le locataire voit ses loyers et leurs paiements, le personnel crée le loyer du mois et saisit les paiements,
+chacun voit ses notifications. Les écrans des tickets sont dans les PR #26 et #28 d'Anas : pas refaits ici.
+
+**Ce qui a été fait**
+- `/portal/rents` (« Mes loyers ») : encadré « reste à payer » (rouge s'il y a un retard, vert si à jour), tableau de
+  tous les loyers (baux passés compris) avec statut, et « Voir » pour l'historique des paiements.
+- `/manage/rents` (« Loyers ») : liste filtrable par statut (filtre envoyé à l'API, `?status=`), lignes en retard en rouge ;
+  « Voir / saisir » ouvre les paiements et le formulaire de paiement (montant proposé = reste à payer, date = aujourd'hui) ;
+  formulaire « Créer le loyer d'un mois » (bail activé, mois, montant facultatif = loyer du bail).
+- Notifications : bouton « Notifications » avec le nombre de non lues dans l'en-tête, page `/portal/notifications` et
+  `/manage/notifications` (un clic marque comme lue et ouvre la page liée, « Tout marquer comme lu »).
+- Menus : « Mes loyers » (portail), « Loyers » (gestion).
+
+**Fichiers touchés** : `web/src/app/(app)/portal/rents/page.tsx`, `web/src/app/(app)/manage/rents/page.tsx`,
+`web/src/app/(app)/{portal,manage}/notifications/page.tsx`, `web/src/components/rents.tsx`,
+`web/src/components/Notifications.tsx`, `web/src/lib/rents.ts`, `web/src/app/(app)/layout.tsx`,
+`web/src/app/(app)/{portal,manage}/layout.tsx`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Le statut du loyer vient de l'API, le front ne le calcule pas.* Décision n° 3 : il est calculé à la lecture par la vue
+  `rent_periods_with_status`. Le front affiche seulement un libellé et une couleur ; le filtre est aussi fait par l'API.
+- *Le front ne refait pas les contrôles métier.* Mois futur, mois déjà créé, mois hors du bail, paiement trop élevé : l'API
+  refuse (409 ou 400) et l'écran affiche son message. Les attributs `max` des champs ne sont qu'une aide à la saisie.
+- *Le locataire ne paie pas en ligne.* Le cahier des charges demande le suivi des loyers, pas le paiement : la gestion
+  saisit ce qu'elle a reçu, le locataire voit l'historique et reçoit une notification.
+- *Pas de notification « en temps réel ».* La cloche recompte les non lues à chaque changement de page. Un WebSocket ou une
+  minuterie serait plus compliqué à expliquer et n'apporte rien pour la démo.
+- *Fichiers séparés* (`lib/rents.ts`, `components/rents.tsx`) plutôt que `types.ts` et `format.ts` : les PR #26 et #28
+  modifient ces fichiers, on évite les conflits.
+- *Heures affichées en UTC* : c'est l'heure du Maroc depuis le 20 septembre 2026, comme l'API (PR #27).
+
+**Comment tester**
+- Base locale ou de test avec les migrations 001 à 005 et `npm run db:seed` (dans `api/`), API sur le port 4000,
+  `npm run dev` dans `web/`.
+- Locataire : « Mes loyers » montre 7 000,00 MAD à payer et novembre en retard ; « Voir » sur novembre : 2 000,00 MAD payés.
+- Gestionnaire : « Loyers », filtre « En retard » (2 lignes) ; « Voir / saisir » sur décembre de l'Apt A1, payer 100 MAD :
+  la ligne passe à « Payé en partie ». Un montant trop grand affiche « Le paiement dépasse le reste à payer ».
+- Bailleur : « Créer le loyer d'un mois », bail de Sara, mois 2026-09 : loyer créé ; mois 2026-05 : « en dehors des dates du bail ».
+- Locataire : le bouton « Notifications » affiche 1 ; la notification « Paiement partiel enregistré » ouvre « Mes loyers ».
+- `npx eslint src` et `npm run build` dans `web/` : OK.
+
+**Reste à faire** : corriger un loyer (`PATCH /api/rent-periods/:id`) n'a pas d'écran (pas indispensable pour la démo).
+
+---
+
 ## 2026-12-07 · Créneaux à la bonne heure sur toutes les machines, test IA stable sous Windows (PR #27) · P1
 
 **Objectif** : sur le PC de Rachiid (Windows), 4 tests échouaient : 3 créneaux affichés à 11:00 au lieu de 10:00,

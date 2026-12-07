@@ -11,6 +11,7 @@ import { SubNav } from "@/components/SubNav";
 const LINKS = [
   { href: "/portal", label: "Accueil" },
   { href: "/portal/lease", label: "Mon bail" },
+  { href: "/portal/rents", label: "Mes loyers" },
 ];
 
 export default function PortalLayout({ children }: { children: ReactNode }) {
