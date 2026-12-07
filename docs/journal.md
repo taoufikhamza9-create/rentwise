@@ -17,6 +17,76 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-07 · Données de démo : loyers, paiements et tickets dans db:seed (PR #22) · P1
+
+**Objectif** : que la démo du 8 décembre montre des écrans remplis et variés dès la connexion : loyers payés, partiels,
+en retard et à venir, et des tickets dans plusieurs statuts et gravités, avec leur historique. Code écrit par Claude,
+relu par Rachiid.
+
+**Ce qui a été fait**
+- `api/src/seed.ts` : 4 locataires fictifs de plus (`sara.demo@`, `youssef.demo@`, `imane.demo@`, `mehdi.demo@example.com`,
+  même mot de passe `SEED_PASSWORD`), puis appel de `seedDemo`. Tout le seed tourne dans **une seule transaction**.
+- `api/src/seedDemo.ts` (nouveau) :
+  - 2 biens de l'ADMIN : « Résidence Les Orangers » (3 logements, **affecté au gestionnaire**) et « Immeuble Atlas »
+    (2 logements, **non affecté** : le gestionnaire ne le voit pas, utile pour montrer le cloisonnement).
+  - 5 baux : 4 ACTIVE, 1 TERMINATED (résilié après la saisie de son dernier loyer impayé).
+  - 18 loyers et 15 paiements. Le 7 ou le 8 décembre : 11 PAID (dont un payé en deux fois), 1 PARTIALLY_PAID, 1 DUE,
+    1 UPCOMING, 4 OVERDUE (dont un avec acompte et un sur le bail résilié).
+  - 6 tickets : OPEN (gravité relevée par le gestionnaire), SCHEDULED (URGENT, électricien demain), IN_PROGRESS
+    (checklist faite, visite nécessaire), CLOSED (réglé par la checklist), CANCELLED (par le locataire), RESOLVED
+    (bien Atlas, visible par l'ADMIN seulement). Chacun a sa checklist et son historique (`ticket_events`).
+  - Une ligne `audit_logs` pour chaque action sur bail, loyer et paiement, comme les routes.
+
+| Compte | Ce qu'il voit |
+|---|---|
+| `admin@example.com` | 2 biens, 5 baux, 18 loyers, 6 tickets |
+| `manager@example.com` | Les Orangers seulement : 3 baux, 11 loyers, 5 tickets |
+| `tenant@example.com` | Son bail : 5 loyers (dont 1 OVERDUE avec acompte et le mois en cours DUE), 3 tickets |
+
+**Fichiers touchés** : `api/src/seed.ts`, `api/src/seedDemo.ts`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Dates calculées à partir du jour du seed* (`CURRENT_DATE` de la base) : « le mois dernier », « il y a 3 heures ».
+  Les statuts de loyer sont calculés à la lecture, donc des dates fixes donneraient des écrans tout OVERDUE une semaine
+  plus tard. Les statuts listés plus haut sont ceux du 7 ou du 8 décembre (le mois en cours passe de DUE à OVERDUE le 11).
+- *Le seed respecte les règles des routes* : pas de mois futur, loyer dans les dates du bail et sur un bail ACTIVE,
+  paiement ≤ reste dû et jamais daté dans le futur, `amount_paid` = somme des paiements, chaque passage de ticket vérifié
+  par `findTransition` de `ticketTransitions.ts` (technicien pour SCHEDULED, note pour IN_PROGRESS → RESOLVED).
+  Une règle violée arrête le seed et la transaction annule tout. Les données de démo ne montrent donc rien que l'API
+  refuserait de créer.
+- *Le bail résilié* : son dernier loyer impayé est saisi **avant** la résiliation (un loyer ne se crée pas sur un bail
+  TERMINATED). La dette reste visible en OVERDUE : l'argent dû ne disparaît pas avec le bail.
+- *Relançable sans doublon* : chaque élément est cherché avant d'être créé (bien par propriétaire + nom, logement par
+  bien + libellé, bail par logement + locataire, ticket par bail + titre). Ce qui existe n'est ni recréé ni modifié,
+  donc les paiements ne sont jamais comptés deux fois. Seuls les comptes sont remis à jour (mot de passe).
+- *Gravité et checklist du repli par règles* (`severity_source = FALLBACK`) : le seed n'appelle pas l'IA, il doit
+  marcher sans réseau. Les mêmes fonctions que la route (`severityFromRules`, `fallbackChecklist`).
+- *Insertion directe en SQL plutôt qu'appels HTTP à l'API* : le seed tourne sans serveur démarré, et il peut dater
+  l'historique dans le passé (une route met toujours `now()`). Les contrôles des routes sont refaits dans le seed.
+- *Données fictives* (loi 09-08) : noms « Démo », adresses marquées fictives, téléphones `06 00 00 00 0x`,
+  domaine `example.com`. Aucun mot de passe dans le code.
+- Les messages de suivi et les notifications ne sont pas dans ce seed (autre tâche en parallèle).
+
+**Comment tester** (PowerShell, dans `api/`, une commande par ligne)
+```
+npm run db:seed
+npm run db:seed
+```
+Attendu : le premier lancement affiche « bien créé », « bail créé », « ticket créé : RW-000x ... » ; le second n'affiche
+que « compte prêt » et « données de démo prêtes », sans erreur ni doublon. Puis se connecter avec les 3 comptes
+ci-dessus et vérifier ce que chacun voit. Testé en local sur PostgreSQL 16 (base neuve, migrations 001 à 004) :
+deux lancements, mêmes comptes de lignes ; `GET /api/tickets` et `GET /api/rent-periods` donnent bien 6/5/3 tickets
+et 18/11/5 loyers selon le compte ; le locataire de démo peut encore créer un ticket (un seul bail actif).
+
+*Relecture d'Anas* : la note du ticket du four ne parle plus de disjoncteur (le filet de sécurité de la checklist interdit
+de dire au locataire d'y toucher). Si le locataire de démo a déjà un autre bail actif (données de test saisies à la main),
+le seed s'arrête avec un message qui nomme les baux trouvés, et rien n'est écrit.
+
+**Reste à faire** : messages de suivi et notifications de démo (quand leurs tables existeront) ; avant le seed sur la base
+de démo, appliquer la 004 (`npm run migrate`) et traiter le bail de test actif de `tenant@example.com` (choix en cours).
+
+---
+
 ## 2026-12-07 · Gravité : l'IA peut classer LOW quand aucun danger n'est trouvé (PR #21) · P1
 
 **Objectif** : suite de la relecture d'Anas sur la PR #20. Avec max(IA, règles), le défaut des règles (MEDIUM, sauf GENERAL)
