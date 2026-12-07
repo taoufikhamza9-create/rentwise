@@ -17,7 +17,7 @@ Modèle d'entrée :
 
 ---
 
-## 2026-12-07 · Créneaux à la bonne heure sur toutes les machines, test IA stable sous Windows (PR #à venir) · P1
+## 2026-12-07 · Créneaux à la bonne heure sur toutes les machines, test IA stable sous Windows (PR #27) · P1
 
 **Objectif** : sur le PC de Rachiid (Windows), 4 tests échouaient : 3 créneaux affichés à 11:00 au lieu de 10:00,
 et un test du client IA parti en repli par délai dépassé.
