@@ -30,6 +30,9 @@ une seule couleur principale (sarcelle) réservée aux actions, environ 10 % de 
   Nouveaux : `Logo`, `ShortcutCard`, `selectClass`, `badgeClass`.
 - En-tête : logo, cloche avec icône, initiales et rôle de l'utilisateur. Menu : onglet actif souligné en couleur principale.
   Contenu centré (largeur max) sous le menu ; bandeau d'urgence aligné.
+- Bandeau d'urgence du portail : icône, phrase courte (« Gaz, fumée, inondation ou choc électrique ? Sortez du logement
+  et appelez les secours… ») et deux boutons d'appel rouges « 15 Secours » et « 112 Urgences » (lien tel:, un appui sur téléphone).
+  Rouge = danger, pas la couleur principale.
 - Connexion : carte centrée avec le logo. Accueils `/portal` et `/manage` : « Bonjour Prénom » et cartes de raccourcis
   (action principale mise en avant : « Signaler un problème » / « Demandes »), au lieu du texte provisoire.
 
