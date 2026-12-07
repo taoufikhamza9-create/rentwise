@@ -346,6 +346,7 @@ test("listes de personnes : rôles autorisés", async () => {
   assert.equal((await api("GET", "/api/managers", someTenant)).status, 403);
   assert.equal((await api("GET", "/api/managers", { ...someAdmin, role: "MANAGER" })).status, 403);
   assert.equal((await api("GET", "/api/tenants", someTenant)).status, 403);
+  assert.equal((await api("GET", "/api/tenants", { ...someAdmin, role: "MANAGER" })).status, 403);
 });
 
 test("listes de personnes : seulement le bon rôle, sans données sensibles", withDb, async () => {
@@ -354,7 +355,7 @@ test("listes de personnes : seulement le bon rôle, sans données sensibles", wi
   assert.ok(!ids(managers).includes(tenantT.id) && !ids(managers).includes(adminA.id));
   assert.deepEqual(Object.keys(managers[0]).sort(), ["email", "full_name", "id"]);
 
-  const tenants = (await (await api("GET", "/api/tenants", managerA)).json()).tenants;
+  const tenants = (await (await api("GET", "/api/tenants", adminA)).json()).tenants;
   assert.ok(ids(tenants).includes(tenantT.id) && ids(tenants).includes(tenantU.id));
   assert.ok(!ids(tenants).includes(managerA.id));
 });

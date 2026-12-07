@@ -60,6 +60,10 @@ admin : créer un bien, un logement, affecter le gestionnaire, créer un bail pu
   l'utilisateur. L'API reste la vraie protection (403 même si on appelle la route à la main).
 - Comment tester : se connecter en gestionnaire, aucun bouton d'écriture sur un bien ni dans « Baux » ; en admin,
   tout est là.
+- `GET /api/tenants` réservé à l'ADMIN (point 4 de la relecture, corrigé par Claude pour Rachiid le 7 décembre) :
+  seul l'ADMIN crée un bail, donc le MANAGER n'a plus besoin de la liste de tous les locataires (nom, e-mail).
+  Loi 09-08 : on ne montre pas les données d'un locataire à un gestionnaire qui ne gère pas son bien.
+  Test : un MANAGER reçoit 403.
 
 ---
 
