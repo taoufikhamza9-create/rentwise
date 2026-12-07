@@ -17,6 +17,44 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-07 · Checklist du locataire : résultat et demande de visite (PR #25) · P2
+
+**Objectif** : le maillon manquant du parcours de démo (« problème → checklist de l'IA → j'ai besoin d'une visite →
+visite planifiée ») : le locataire rend le résultat de sa checklist. Annoncé « route de P2 » dans la PR #20.
+
+**Ce qui a été fait**
+- `POST /api/tickets/:id/checklist` `{ done_steps: [1, 3], needs_visit: true }` (TENANT seulement) :
+  - seulement en `TROUBLESHOOTING` (le locataire a ouvert la checklist : OPEN → TROUBLESHOOTING), sinon 409 ;
+  - une seule réponse : `completed_at` est posé, une deuxième réponse donne 409 ;
+  - met à jour `done` sur chaque étape (le texte ne change pas) et `tickets.needs_visit` ;
+  - écrit un événement `CHECKLIST_RESULT` (`done_steps`, `steps_total`, `needs_visit`) ;
+  - prévient le personnel du bien : « Visite demandée RW-… » ou « Vérifications faites RW-… ».
+- 6 tests (`api/test/ticketChecklist.test.ts`) : 2 sans base (401/403, 404 id mal formé, 400 corps invalide),
+  4 sur la base de test (OPEN → 409, autre locataire → 404 sans rien écrire, étape inconnue → 400, résultat complet
+  avec historique et notifications, puis planification ; sans visite → le locataire passe en RESOLVED).
+
+**Fichiers touchés** : `api/src/routes/tickets.ts`, `api/test/ticketChecklist.test.ts`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Pas de changement de statut dans cette route* : CLAUDE.md veut les passages de statut dans `ticketTransitions.ts`
+  et nulle part ailleurs. La checklist enregistre un résultat ; le statut change par la route de transition, déjà testée.
+  Autre option possible : passer en RESOLVED tout seul quand `needs_visit = false` (un clic de moins pour le locataire,
+  mais un 2ᵉ endroit qui change le statut). À voir avec P1 si besoin.
+- *Une seule réponse* : le résultat sert de preuve au personnel (« le locataire a vérifié X étapes ») ; le modifier
+  après coup brouillerait l'historique. Le locataire peut toujours ajouter une info en annulant ou en rouvrant.
+- *`done_steps` = liste de numéros* plutôt que toute la checklist renvoyée : le locataire ne peut pas changer le texte
+  des étapes, et la validation est simple (entiers, sans doublon, étapes qui existent).
+- *Cloisonnement* : `lockTicket` (TICKET_SCOPE, `l.tenant_id = $1`) puis `UPDATE ... FROM ... WHERE <filtre>`,
+  comme les autres routes des tickets. Ticket d'un autre locataire : 404.
+
+**Comment tester** : `npm test` dans `api/` (TEST_DATABASE_URL, migrations 001 à 005) : 109 tests OK.
+À la main : créer un ticket en locataire, `POST /api/tickets/<id>/transition {"to":"TROUBLESHOOTING"}`, puis
+`POST /api/tickets/<id>/checklist {"done_steps":[1],"needs_visit":true}` → le gestionnaire voit « Visite demandée ».
+
+**Reste à faire** : écrans des tickets (locataire et personnel), cloche des notifications, tableau de bord.
+
+---
+
 ## 2026-12-07 · Créneaux à la bonne heure sur toutes les machines, test IA stable sous Windows (PR #27) · P1
 
 **Objectif** : sur le PC de Rachiid (Windows), 4 tests échouaient : 3 créneaux affichés à 11:00 au lieu de 10:00,
