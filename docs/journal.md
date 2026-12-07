@@ -17,7 +17,7 @@ Modèle d'entrée :
 
 ---
 
-## 2026-12-07 · Messages de suivi et notifications (PR #à venir) · P1
+## 2026-12-07 · Messages de suivi et notifications (PR #23) · P1
 
 **Objectif** : à chaque étape d'un ticket, le locataire reçoit un message clair, écrit par l'IA (ou un gabarit de secours)
 et relu par le personnel avant publication (décision n° 6). Et une cloche de notifications in-app pour les 3 rôles :
