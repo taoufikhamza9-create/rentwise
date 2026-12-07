@@ -17,6 +17,35 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-07 · Créneaux à la bonne heure sur toutes les machines, test IA stable sous Windows (PR #à venir) · P1
+
+**Objectif** : sur le PC de Rachiid (Windows), 4 tests échouaient : 3 créneaux affichés à 11:00 au lieu de 10:00,
+et un test du client IA parti en repli par délai dépassé.
+
+**Ce qui a été fait**
+- `api/src/ai/statusUpdate.ts` : `formatSlot` formate en `"UTC"` (constante `MOROCCO_TIME_ZONE`) au lieu de
+  `"Africa/Casablanca"`.
+- `api/test/aiClient.test.ts` et `api/test/statusUpdatesNotifications.test.ts` : délai du faux Flask de 300 ms à 5 s
+  par défaut ; seul le test « délai dépassé » garde 300 ms, avec une réponse lente de 2 s.
+
+**Fichiers touchés** : `api/src/ai/statusUpdate.ts`, `api/test/aiClient.test.ts`,
+`api/test/statusUpdatesNotifications.test.ts`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Pourquoi pas `Africa/Casablanca` ?* Le Maroc est en UTC+0 toute l'année depuis le 20 septembre 2026. Le fuseau
+  `Africa/Casablanca` vient des données tz embarquées dans Node : un Node plus ancien que ce changement (le PC de
+  Rachiid, peut-être Railway) croit encore à UTC+1 et ajoute une heure. `"UTC"` donne la même heure partout.
+  Si l'heure légale change de nouveau, une seule constante est à modifier.
+- *Pourquoi 5 s dans les tests ?* 300 ms suffisaient sous Linux, mais la 1re requête vers le faux Flask peut être plus
+  lente sous Windows. Le délai court n'est utile que dans le test qui vérifie le délai dépassé.
+
+**Comment tester** (dans `api/`) : `npm test`. Attendu : 103 tests au vert, aussi avec `TZ=Africa/Casablanca`
+ou `TZ=America/New_York`.
+
+**Reste à faire** : rien.
+
+---
+
 ## 2026-12-07 · CLAUDE.md à jour pour la gravité (PR #24) · P1
 
 **Objectif** : point non bloquant de la relecture d'Anas sur la PR #21 : la règle de CLAUDE.md disait encore

@@ -19,10 +19,13 @@ const fake = createServer((req, res) => {
 fake.listen(0);
 after(() => fake.close());
 
-const config = (): AiConfig => ({
+// Délai large par défaut (5 s) : sur un PC Windows, la 1re requête vers le faux Flask peut dépasser 300 ms,
+// et un test « réponse valide » partait alors en repli (TimeoutError). Seul le test du délai dépassé
+// passe un délai court, avec une réponse bien plus lente que lui.
+const config = (timeoutMs = 5000): AiConfig => ({
   url: `http://localhost:${(fake.address() as AddressInfo).port}`,
   key: "test-key",
-  timeoutMs: 300,
+  timeoutMs,
 });
 
 const json = (body: unknown, status = 200): Handler => (_req, res) => {
@@ -79,11 +82,11 @@ test("erreur, JSON hors contrat, délai dépassé ou service absent : repli (FAL
     json({ error: { code: "AI_ERROR", message: "x" } }, 502),
     json({ severity: "CRITICAL", rationale: "Valeur inconnue du contrat.", risk_signals: [] }),
     (_req, res) => res.end("pas du JSON"),
-    (_req, res) => setTimeout(() => json({})(_req, res), 1000), // plus long que timeoutMs
+    (_req, res) => setTimeout(() => json({})(_req, res), 2000), // bien plus long que le délai de 300 ms
   ];
   for (const h of cases) {
     handler = h;
-    const r = await assessSeverity(leak, config());
+    const r = await assessSeverity(leak, config(300));
     assert.equal(r.source, "FALLBACK");
     assert.equal(r.severity, "HIGH");
   }
