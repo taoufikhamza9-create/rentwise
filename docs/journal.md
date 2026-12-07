@@ -17,6 +17,81 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-07 · Messages de suivi et notifications (PR #23) · P1
+
+**Objectif** : à chaque étape d'un ticket, le locataire reçoit un message clair, écrit par l'IA (ou un gabarit de secours)
+et relu par le personnel avant publication (décision n° 6). Et une cloche de notifications in-app pour les 3 rôles :
+nouveau ticket et ticket urgent pour le personnel, suivi des tickets et loyers pour le locataire. Code écrit par Claude,
+relu par Rachiid.
+
+**Ce qui a été fait**
+- Migration `005_status_updates_notifications.sql` : tables `status_updates` (brouillon / publié) et `notifications`
+  (une ligne par destinataire, `read_at` = lue), copiées du doc du J1.
+- `api/src/ai/statusUpdate.ts` : appel `/ai/status-update` (même `callAi` que la gravité : Zod, 8 s, repli).
+  Sans créneau en entrée, un message de l'IA qui contient une heure est refusé et le gabarit est pris
+  (règle « ne pas inventer d'horaire » du doc du J1). Créneau mis en forme à l'heure du Maroc.
+- `api/src/tickets/statusUpdates.ts` : création du brouillon **après** la transaction ; une erreur y est seulement logguée.
+- `api/src/notifications/notify.ts` : `notifyTicketStaff` (propriétaire + gestionnaires affectés du bien, lus dans la base),
+  `notifyUser`, `notifyLeaseTenant`. Appelées dans la transaction de l'action.
+- `api/src/routes/tickets.ts` :
+  - passage de statut par le personnel → brouillon (sauf vers CANCELLED) ; annulation par le personnel → notification
+    directe au locataire avec le gabarit ; passage fait par le locataire → notification au personnel ;
+  - `PATCH /api/tickets/:id/assignment` → brouillon (doc du J1) ;
+  - nouveau `POST /api/tickets/:id/notes` `{ note }` (ADMIN, MANAGER) : événement NOTE + brouillon ;
+  - nouveau `GET /api/tickets/:id/updates` (3 rôles ; le locataire ne voit que les publiés) ;
+  - nouveau `PATCH /api/tickets/:id/updates/:updateId` `{ title?, body? }` (brouillon seulement, source devient STAFF) ;
+  - nouveau `POST /api/tickets/:id/updates/:updateId/publish` : publié + notification au locataire ; déjà publié = 409 ;
+  - `GET /api/tickets/:id` renvoie aussi `updates` ; `POST /api/tickets` notifie le personnel (`TICKET_NEW` ou `TICKET_URGENT`).
+- `api/src/routes/rents.ts` : loyer du mois créé → `RENT_DUE` ; paiement → `RENT_PAID` (« payé » ou « reste à payer »).
+- `api/src/routes/notifications.ts` : `GET /api/notifications?unread=true` (50 plus récentes + `unread_count`),
+  `PATCH /api/notifications/:id/read`, `POST /api/notifications/read-all`.
+- 15 tests (`api/test/statusUpdatesNotifications.test.ts`) : 4 sans base (brouillon IA contre un faux Flask, horaire
+  inventé, créneau), 11 sur la base de test, dont « un autre utilisateur reçoit 404 » pour lire, modifier, publier,
+  ajouter une note et marquer une notification lue. Suite complète : 101 tests passent sur une base PostgreSQL 16.
+
+**Fichiers touchés** : `api/db/migrations/005_status_updates_notifications.sql`, `api/src/ai/statusUpdate.ts`,
+`api/src/tickets/statusUpdates.ts`, `api/src/notifications/notify.ts`, `api/src/routes/notifications.ts`,
+`api/src/routes/tickets.ts`, `api/src/routes/rents.ts`, `api/src/app.ts`, `api/test/statusUpdatesNotifications.test.ts`,
+`docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Brouillon puis publication* : l'IA peut se tromper ; aucun texte n'arrive au locataire sans qu'un humain l'ait lu.
+  Le locataire est notifié à la publication, avec le texte relu.
+- *Brouillon créé après la transaction* : on ne garde pas le ticket verrouillé pendant l'appel à l'IA (8 s au plus),
+  et le passage de statut est déjà enregistré si l'IA ou le brouillon échoue. « Changer un statut ne doit jamais échouer
+  à cause de l'IA ».
+- *Notifications dans la même transaction que l'action* : pas de notification d'un ticket ou d'un paiement annulé.
+- *Destinataires lus dans la base* (propriétaire du bien, `property_managers`, locataire du bail), jamais dans la requête.
+- *Une notification = une ligne par destinataire*, avec `read_at` : « lue » est propre à chacun, la requête reste simple.
+- *Cloisonnement* : messages de suivi par le ticket (`TICKET_SCOPE`, comme les tickets) ; notifications par
+  `user_id = id du jeton`. Rien trouvé = 404.
+- *Fuseau* : `Africa/Casablanca`. Le Maroc est revenu à GMT (UTC+0) le 20 septembre 2026 : un créneau envoyé en
+  `+01:00` s'affiche une heure plus tôt. Le front doit envoyer l'heure locale avec le bon décalage (`+00:00`).
+
+**Choix discutables (pris l'option la plus simple, à confirmer)**
+1. Quand prévenir le locataire d'un passage ?
+   - A (pris) : à la publication du message seulement (et tout de suite pour une annulation).
+     + le locataire ne reçoit que du texte relu, une seule notification par étape. − si le personnel oublie de publier,
+     le locataire ne sait rien (il voit quand même le statut sur son ticket).
+   - B : une notification à chaque passage, puis une autre à la publication. + rien n'est manqué. − deux notifications
+     par étape, la première sans texte relu.
+2. Brouillon quand le locataire fait lui-même le passage (vérifications, « c'est réglé », annulation) ?
+   - A (pris) : non, c'est le personnel qui est notifié. + pas de brouillons inutiles à relire. − écart avec la phrase
+     du doc du J1 « chaque passage demande un message ».
+   - B : oui, comme pour le personnel. + suit le doc à la lettre. − le locataire recevrait « vous avez ouvert la checklist ».
+
+**Comment tester**
+- `npm run migrate` (base de démo, puis branche Neon de test), puis `npm test` dans `api/`.
+- À la main : `tenant@example.com` crée « odeur de gaz » → `admin@example.com` a une notification `TICKET_URGENT`
+  (`GET /api/notifications`). L'admin planifie le ticket → `GET /api/tickets/:id/updates` montre un brouillon ;
+  il le publie → le locataire le voit et a une notification `TICKET_UPDATE`.
+
+**Reste à faire** : `RENT_OVERDUE` n'est pas créée (le retard est calculé à la lecture, sans tâche planifiée,
+décision n° 3 : le tableau de bord et la liste des loyers le montrent) ; écrans (cloche, relecture des brouillons) ;
+données de démo (autre tâche).
+
+---
+
 ## 2026-12-07 · Données de démo : loyers, paiements et tickets dans db:seed (PR #22) · P1
 
 **Objectif** : que la démo du 8 décembre montre des écrans remplis et variés dès la connexion : loyers payés, partiels,
