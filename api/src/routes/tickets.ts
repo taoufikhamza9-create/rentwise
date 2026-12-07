@@ -10,6 +10,10 @@ import { CATEGORIES, SEVERITIES, STATUSES, type Category, type Severity, type Ti
 import { assessSeverity, buildChecklist } from "../ai/client";
 import { FINAL_STATUSES, allowedTransitions, findTransition } from "../tickets/ticketTransitions";
 import { HttpError, id, inTransaction, notFound, optionalText, readBody, text } from "./helpers";
+import { formatSlot } from "../ai/statusUpdate";
+import { statusUpdateFromTemplate } from "../ai/fallback/templates";
+import { createStatusDraft } from "../tickets/statusUpdates";
+import { notifyTicketStaff, notifyUser, staffTicketLink, tenantTicketLink } from "../notifications/notify";
 
 // Tickets de maintenance et leur cycle de vie (P1), sur la migration 004.
 // - Cloisonnement (option B) : filtre dans le WHERE de chaque requête. On joint
@@ -18,10 +22,15 @@ import { HttpError, id, inTransaction, notFound, optionalText, readBody, text } 
 // - Le locataire crée un ticket seulement sur son bail ACTIVE (vue leases_with_status).
 // - Les passages de statut viennent de ticketTransitions.ts, et chacun écrit une ligne ticket_events.
 // - L'IA (gravité, checklist) est appelée avant la transaction, et son échec ne bloque jamais : repli par règles.
+// - Messages de suivi (décision n° 6) : après un passage de statut, une affectation ou une note du personnel,
+//   un brouillon est créé (IA ou gabarit), relu, modifié et publié par le personnel ; la publication notifie
+//   le locataire. Le locataire ne voit que les messages publiés.
+// - Notifications : créées dans la transaction de l'action (src/notifications/notify.ts).
 export const ticketsRouter = Router();
 
-// Un :id d'URL mal formé : 404 avant toute requête SQL (PR #15).
+// Un :id d'URL mal formé : 404 avant toute requête SQL (PR #15). Même chose pour :updateId.
 ticketsRouter.param("id", validateId);
+ticketsRouter.param("updateId", validateId);
 
 const staff = requireRole("ADMIN", "MANAGER");
 const everyone = requireRole("ADMIN", "MANAGER", "TENANT");
@@ -83,34 +92,46 @@ async function findTicket(user: AuthUser, ticketId: string) {
   return rows[0];
 }
 
+interface LockedTicket {
+  id: string;
+  reference: string;
+  title: string;
+  status: TicketStatus;
+  severity: Severity;
+  technician_name: string | null;
+  scheduled_for: Date | null;
+}
+
 // Verrouille le ticket pour la durée de la transaction (SELECT ... FOR UPDATE) :
 // deux changements en même temps passent l'un après l'autre, et le second voit le nouveau statut.
 async function lockTicket(client: PoolClient, user: AuthUser, ticketId: string) {
   const { rows } = await client.query(
-    `SELECT t.id, t.status, t.severity, t.technician_name, t.scheduled_for
+    `SELECT t.id, t.reference, t.title, t.status, t.severity, t.technician_name, t.scheduled_for
        FROM tickets t ${TICKET_JOINS}
       WHERE ${TICKET_SCOPE} AND t.id = $3
       FOR UPDATE OF t`,
     [...scopeParams(user), ticketId],
   );
   if (!rows[0]) throw notFound("Ticket");
-  return rows[0] as { id: string; status: TicketStatus; severity: Severity; technician_name: string | null; scheduled_for: Date | null };
+  return rows[0] as LockedTicket;
 }
 
 async function addEvent(
   client: PoolClient,
   ticketId: string,
   actorId: string,
-  type: "STATUS_CHANGE" | "SEVERITY_CHANGE" | "ASSIGNMENT",
+  type: "STATUS_CHANGE" | "SEVERITY_CHANGE" | "ASSIGNMENT" | "NOTE",
   fromStatus: TicketStatus | null,
   toStatus: TicketStatus | null,
   data: Record<string, unknown>,
-) {
-  await client.query(
+): Promise<string> {
+  const { rows } = await client.query(
     `INSERT INTO ticket_events (ticket_id, actor_id, type, from_status, to_status, data)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id`,
     [ticketId, actorId, type, fromStatus, toStatus, JSON.stringify(data)],
   );
+  return rows[0].id as string;
 }
 
 // Garde seulement les champs renseignés (pour le champ data de ticket_events).
@@ -180,7 +201,7 @@ ticketsRouter.post("/api/tickets", requireAuth, tenantOnly, async (req, res) => 
               $7::severity, $8::text, $9::ai_source, $10::jsonb
          FROM leases_with_status l
         WHERE l.tenant_id = $1 AND l.id = $2 AND l.status = 'ACTIVE'
-       RETURNING id`,
+       RETURNING id, reference`,
       [
         user.id,
         lease.id,
@@ -206,6 +227,15 @@ ticketsRouter.post("/api/tickets", requireAuth, tenantOnly, async (req, res) => 
       severity: assessment.severity,
       severity_source: assessment.source,
       checklist_source: checklist.source,
+    });
+
+    // Le personnel du bien est prévenu ; un ticket URGENT a son propre type (alerte en rouge dans le front).
+    const urgent = assessment.severity === "URGENT";
+    await notifyTicketStaff(client, newId, {
+      type: urgent ? "TICKET_URGENT" : "TICKET_NEW",
+      title: urgent ? `Ticket URGENT ${rows[0].reference}` : `Nouveau ticket ${rows[0].reference}`,
+      body: `« ${title} » (gravité ${assessment.severity}) : ${assessment.rationale}`,
+      link: staffTicketLink(newId),
     });
     return newId;
   });
@@ -235,9 +265,36 @@ async function ticketDetail(user: AuthUser, ticketId: string) {
     ticket,
     checklist: checklists[0] ?? null,
     events,
+    updates: await listUpdates(user, ticket.id),
     allowed_transitions: allowedTransitions(ticket.status, user.role),
   };
 }
+
+// Messages de suivi d'un ticket déjà trouvé avec le filtre : tous pour le personnel (brouillons compris),
+// seulement les publiés pour le locataire. Le plus récent d'abord.
+async function listUpdates(user: AuthUser, ticketId: string) {
+  const { rows } = await pool.query(
+    `SELECT ${UPDATE_COLUMNS} FROM status_updates s
+      WHERE s.ticket_id = $1 AND ($2 <> 'TENANT' OR s.is_published)
+      ORDER BY s.created_at DESC, s.id`,
+    [ticketId, user.role],
+  );
+  return rows;
+}
+
+const UPDATE_COLUMNS = `s.id, s.ticket_id, s.event_id, s.title, s.body, s.source, s.is_published,
+       s.published_at, s.published_by, s.created_by, s.created_at, s.updated_at`;
+
+// Statut lisible dans une notification.
+const STATUS_LABELS: Record<TicketStatus, string> = {
+  OPEN: "ouvert",
+  TROUBLESHOOTING: "en vérification",
+  SCHEDULED: "planifié",
+  IN_PROGRESS: "en cours",
+  RESOLVED: "résolu",
+  CLOSED: "clôturé",
+  CANCELLED: "annulé",
+};
 
 // POST /api/tickets/:id/transition  { to, note?, technician_name?, technician_phone?, scheduled_for? }
 // Passage refusé par la machine à états (ticketTransitions.ts) pour ce statut ou ce rôle : 409 INVALID_TRANSITION.
@@ -249,7 +306,7 @@ ticketsRouter.post("/api/tickets/:id/transition", requireAuth, everyone, async (
   const to = oneOf<TicketStatus>(body.to, "to", STATUSES);
   const note = optionalText(body, "note", 1000);
 
-  await inTransaction(async (client) => {
+  const done = await inTransaction(async (client) => {
     const ticket = await lockTicket(client, user, req.params.id as string);
     const transition = findTransition(ticket.status, to, user.role);
     if (!transition) {
@@ -271,7 +328,7 @@ ticketsRouter.post("/api/tickets/:id/transition", requireAuth, everyone, async (
     if (transition.requires === "note" && !note) throw invalid("Une note de résolution est obligatoire");
 
     // UPDATE avec le filtre dans le WHERE (règle du projet), et le statut lu juste avant.
-    const { rowCount } = await client.query(
+    const { rows: updated } = await client.query(
       `UPDATE tickets t
           SET status = $4,
               technician_name = COALESCE($6, t.technician_name),
@@ -281,13 +338,15 @@ ticketsRouter.post("/api/tickets/:id/transition", requireAuth, everyone, async (
          FROM leases l
          JOIN units u ON u.id = l.unit_id
          JOIN properties p ON p.id = u.property_id
-        WHERE l.id = t.lease_id AND ${TICKET_SCOPE} AND t.id = $3 AND t.status = $5`,
+        WHERE l.id = t.lease_id AND ${TICKET_SCOPE} AND t.id = $3 AND t.status = $5
+       RETURNING t.technician_name, t.scheduled_for, t.tenant_id`,
       [...scopeParams(user), ticket.id, to, ticket.status, technicianName, technicianPhone, scheduledFor],
     );
-    if (rowCount !== 1) throw notFound("Ticket");
+    if (updated.length !== 1) throw notFound("Ticket");
+    const after = updated[0];
 
     // CLAUDE.md : tout passage de statut écrit une ligne ticket_events.
-    await addEvent(
+    const eventId = await addEvent(
       client,
       ticket.id,
       user.id,
@@ -296,7 +355,44 @@ ticketsRouter.post("/api/tickets/:id/transition", requireAuth, everyone, async (
       to,
       defined({ note, technician_name: technicianName, technician_phone: technicianPhone, scheduled_for: scheduledFor }),
     );
+
+    // Notifications dans la même transaction.
+    if (user.role === "TENANT") {
+      // Le locataire a agi lui-même (vérifications, « c'est réglé », annulation) : le personnel est prévenu.
+      await notifyTicketStaff(client, ticket.id, {
+        type: "TICKET_UPDATE",
+        title: `Ticket ${ticket.reference} ${STATUS_LABELS[to]}`,
+        body: `Le locataire a passé « ${ticket.title} » en ${STATUS_LABELS[to]}.${note ? ` Note : ${note}` : ""}`,
+        link: staffTicketLink(ticket.id),
+      });
+    } else if (to === "CANCELLED") {
+      // Annulation par le personnel : pas de brouillon (doc du J1), le locataire est prévenu tout de suite,
+      // avec le gabarit (texte fixe, rien d'inventé).
+      const message = statusUpdateFromTemplate({ reference: ticket.reference, title: ticket.title, to_status: to, note });
+      await notifyUser(client, after.tenant_id, {
+        type: "TICKET_UPDATE",
+        title: message.title,
+        body: message.message,
+        link: tenantTicketLink(ticket.id),
+      });
+    }
+    return { ticket, after, eventId };
   });
+
+  // Brouillon de message de suivi, après la transaction (voir src/tickets/statusUpdates.ts) :
+  // seulement quand le personnel agit (le locataire sait déjà ce qu'il vient de faire),
+  // et jamais vers CANCELLED (le locataire est déjà prévenu, ci-dessus).
+  if (user.role !== "TENANT" && to !== "CANCELLED") {
+    await createStatusDraft(done.ticket.id, done.eventId, user.id, {
+      reference: done.ticket.reference,
+      title: done.ticket.title,
+      from_status: done.ticket.status,
+      to_status: to,
+      technician_name: done.after.technician_name,
+      scheduled_for: formatSlot(done.after.scheduled_for),
+      note,
+    });
+  }
 
   res.json(await ticketDetail(user, req.params.id as string));
 });
@@ -352,11 +448,11 @@ ticketsRouter.patch("/api/tickets/:id/assignment", requireAuth, staff, async (re
   if (has("technician_phone")) changes.technician_phone = technicianPhone;
   if (has("scheduled_for")) changes.scheduled_for = scheduledFor;
 
-  await inTransaction(async (client) => {
+  const done = await inTransaction(async (client) => {
     const ticket = await lockTicket(client, user, req.params.id as string);
     if (FINAL_STATUSES.includes(ticket.status)) throw conflict("Ticket clôturé ou annulé : plus de modification");
 
-    await client.query(
+    const { rows: updated } = await client.query(
       `UPDATE tickets t
           SET technician_name  = CASE WHEN $4::boolean THEN $5 ELSE t.technician_name END,
               technician_phone = CASE WHEN $6::boolean THEN $7 ELSE t.technician_phone END,
@@ -365,7 +461,8 @@ ticketsRouter.patch("/api/tickets/:id/assignment", requireAuth, staff, async (re
          FROM leases l
          JOIN units u ON u.id = l.unit_id
          JOIN properties p ON p.id = u.property_id
-        WHERE l.id = t.lease_id AND ${TICKET_SCOPE} AND t.id = $3`,
+        WHERE l.id = t.lease_id AND ${TICKET_SCOPE} AND t.id = $3
+       RETURNING t.technician_name, t.scheduled_for`,
       [
         ...scopeParams(user),
         ticket.id,
@@ -377,8 +474,125 @@ ticketsRouter.patch("/api/tickets/:id/assignment", requireAuth, staff, async (re
         scheduledFor,
       ],
     );
-    await addEvent(client, ticket.id, user.id, "ASSIGNMENT", null, null, changes);
+    const eventId = await addEvent(client, ticket.id, user.id, "ASSIGNMENT", null, null, changes);
+    return { ticket, after: updated[0], eventId };
+  });
+
+  // Doc du J1 : changer de technicien ou de créneau déclenche aussi un brouillon de message de suivi.
+  await createStatusDraft(done.ticket.id, done.eventId, user.id, {
+    reference: done.ticket.reference,
+    title: done.ticket.title,
+    from_status: null,
+    to_status: done.ticket.status,
+    technician_name: done.after.technician_name,
+    scheduled_for: formatSlot(done.after.scheduled_for),
   });
 
   res.json(await ticketDetail(user, req.params.id as string));
+});
+
+// POST /api/tickets/:id/notes  { note } (ADMIN, MANAGER)
+// Note libre du personnel (« pièce commandée, arrivée jeudi ») : événement NOTE dans l'historique,
+// puis brouillon de message de suivi qui reprend la note. Impossible sur un ticket CLOSED ou CANCELLED.
+ticketsRouter.post("/api/tickets/:id/notes", requireAuth, staff, async (req, res) => {
+  const user = req.user!;
+  const note = text(readBody(req), "note", 1000);
+
+  const done = await inTransaction(async (client) => {
+    const ticket = await lockTicket(client, user, req.params.id as string);
+    if (FINAL_STATUSES.includes(ticket.status)) throw conflict("Ticket clôturé ou annulé : plus de modification");
+    const eventId = await addEvent(client, ticket.id, user.id, "NOTE", null, null, { note });
+    return { ticket, eventId };
+  });
+
+  await createStatusDraft(done.ticket.id, done.eventId, user.id, {
+    reference: done.ticket.reference,
+    title: done.ticket.title,
+    from_status: null,
+    to_status: done.ticket.status,
+    technician_name: done.ticket.technician_name,
+    scheduled_for: formatSlot(done.ticket.scheduled_for),
+    note,
+  });
+
+  res.status(201).json(await ticketDetail(user, req.params.id as string));
+});
+
+// --- Messages de suivi -------------------------------------------------------------------
+
+// GET /api/tickets/:id/updates : tous pour le personnel, publiés seulement pour le locataire.
+// Ticket hors de portée : 404 (findTicket applique TICKET_SCOPE).
+ticketsRouter.get("/api/tickets/:id/updates", requireAuth, everyone, async (req, res) => {
+  const ticket = await findTicket(req.user!, req.params.id as string);
+  res.json({ updates: await listUpdates(req.user!, ticket.id) });
+});
+
+// Verrouille un message de suivi d'un ticket de l'appelant (personnel) : 404 sinon.
+// Le filtre du bien (TICKET_SCOPE) est dans le WHERE, comme pour les tickets.
+async function lockUpdate(client: PoolClient, user: AuthUser, ticketId: string, updateId: string) {
+  const { rows } = await client.query(
+    `SELECT s.id, s.is_published, t.tenant_id, t.reference
+       FROM status_updates s
+       JOIN tickets t ON t.id = s.ticket_id ${TICKET_JOINS}
+      WHERE ${TICKET_SCOPE} AND t.id = $3 AND s.id = $4
+      FOR UPDATE OF s`,
+    [...scopeParams(user), ticketId, updateId],
+  );
+  if (!rows[0]) throw notFound("Message de suivi");
+  return rows[0] as { id: string; is_published: boolean; tenant_id: string; reference: string };
+}
+
+// PATCH /api/tickets/:id/updates/:updateId  { title?, body? } (ADMIN, MANAGER)
+// Modifier un brouillon avant publication. Un message déjà publié ne change plus (409) :
+// le locataire l'a peut-être déjà lu. La source devient STAFF (le texte n'est plus celui de l'IA).
+ticketsRouter.patch("/api/tickets/:id/updates/:updateId", requireAuth, staff, async (req, res) => {
+  const user = req.user!;
+  const body = readBody(req);
+  const title = optionalText(body, "title", 60);
+  const message = optionalText(body, "body", 500);
+  if (!title && !message) throw invalid("Rien à modifier : title ou body");
+
+  const row = await inTransaction(async (client) => {
+    const update = await lockUpdate(client, user, req.params.id as string, req.params.updateId as string);
+    if (update.is_published) throw conflict("Message déjà publié : il ne se modifie plus");
+    const { rows } = await client.query(
+      `UPDATE status_updates s
+          SET title = COALESCE($5, s.title), body = COALESCE($6, s.body), source = 'STAFF', updated_at = now()
+         FROM tickets t ${TICKET_JOINS}
+        WHERE t.id = s.ticket_id AND ${TICKET_SCOPE} AND t.id = $3 AND s.id = $4
+       RETURNING ${UPDATE_COLUMNS}`,
+      [...scopeParams(user), req.params.id, update.id, title, message],
+    );
+    if (!rows[0]) throw notFound("Message de suivi");
+    return rows[0];
+  });
+  res.json({ update: row });
+});
+
+// POST /api/tickets/:id/updates/:updateId/publish (ADMIN, MANAGER)
+// Publie le brouillon : le locataire le voit, et reçoit une notification avec le même texte.
+// Déjà publié : 409 (pas de deuxième notification).
+ticketsRouter.post("/api/tickets/:id/updates/:updateId/publish", requireAuth, staff, async (req, res) => {
+  const user = req.user!;
+  const row = await inTransaction(async (client) => {
+    const update = await lockUpdate(client, user, req.params.id as string, req.params.updateId as string);
+    if (update.is_published) throw conflict("Message déjà publié");
+    const { rows } = await client.query(
+      `UPDATE status_updates s
+          SET is_published = true, published_at = now(), published_by = $1, updated_at = now()
+         FROM tickets t ${TICKET_JOINS}
+        WHERE t.id = s.ticket_id AND ${TICKET_SCOPE} AND t.id = $3 AND s.id = $4
+       RETURNING ${UPDATE_COLUMNS}`,
+      [...scopeParams(user), req.params.id, update.id],
+    );
+    if (!rows[0]) throw notFound("Message de suivi");
+    await notifyUser(client, update.tenant_id, {
+      type: "TICKET_UPDATE",
+      title: `${update.reference} : ${rows[0].title}`,
+      body: rows[0].body,
+      link: tenantTicketLink(req.params.id as string),
+    });
+    return rows[0];
+  });
+  res.json({ update: row });
 });

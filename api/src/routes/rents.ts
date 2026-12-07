@@ -6,6 +6,7 @@ import { PROPERTY_SCOPE, scopeParams } from "../auth/scope";
 import type { AuthUser } from "../auth/jwt";
 import { validateId } from "../middleware/validateId";
 import { HttpError, amount, audit, date, inTransaction, notFound, optionalText, pgCode, readBody } from "./helpers";
+import { TENANT_RENTS_LINK, formatDay, formatMoney, notifyLeaseTenant } from "../notifications/notify";
 
 // Loyers et paiements (P1), sur la migration 003.
 // - Statut jamais stocké (décision 3) : les lectures passent par la vue rent_periods_with_status.
@@ -44,6 +45,10 @@ const STATUSES = ["UPCOMING", "DUE", "PAID", "PARTIALLY_PAID", "OVERDUE"];
 
 const invalid = (message: string) => new HttpError(400, "VALIDATION_ERROR", message);
 const conflict = (message: string) => new HttpError(409, "CONFLICT", message);
+
+// « 2026-12-01 » → « décembre 2026 », pour les notifications.
+const formatMonth = (isoDate: string) =>
+  new Date(`${isoDate}T12:00:00Z`).toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
 
 // Montant en centimes entiers : on compare de l'argent sans erreur d'arrondi de JavaScript.
 const cents = (value: number | string) => Math.round(Number(value) * 100);
@@ -137,7 +142,7 @@ rentsRouter.post("/api/leases/:id/rent-periods", requireAuth, staff, async (req,
            JOIN units u ON u.id = l.unit_id
            JOIN properties p ON p.id = u.property_id
           WHERE ${PROPERTY_SCOPE} AND l.id = $3
-         RETURNING id, amount_due::float8 AS amount_due`,
+         RETURNING id, amount_due::float8 AS amount_due, due_date::text AS due_date`,
         [...scopeParams(user), req.params.id, periodMonth, amountDue, note],
       );
     } catch (err) {
@@ -151,6 +156,13 @@ rentsRouter.post("/api/leases/:id/rent-periods", requireAuth, staff, async (req,
       rent_period_id: created.id,
       period_month: periodMonth,
       amount_due: created.amount_due,
+    });
+    // Le locataire est prévenu que le loyer du mois est à payer (notification RENT_DUE).
+    await notifyLeaseTenant(client, req.params.id as string, {
+      type: "RENT_DUE",
+      title: "Nouveau loyer à payer",
+      body: `Loyer de ${formatMonth(periodMonth)} : ${formatMoney(created.amount_due)}, à payer au plus tard le ${formatDay(created.due_date)}.`,
+      link: TENANT_RENTS_LINK,
     });
     return created.id as string;
   });
@@ -239,7 +251,8 @@ rentsRouter.post("/api/rent-periods/:id/payments", requireAuth, staff, async (re
 
   const paymentId = await inTransaction(async (client) => {
     const { rows: locked } = await client.query(
-      `SELECT r.id, r.amount_due, r.amount_paid, $4::date > CURRENT_DATE AS future
+      `SELECT r.id, r.lease_id, r.period_month::text AS period_month, r.amount_due, r.amount_paid,
+              $4::date > CURRENT_DATE AS future
          FROM rent_periods r
          JOIN leases l ON l.id = r.lease_id
          JOIN units u ON u.id = l.unit_id
@@ -279,6 +292,16 @@ rentsRouter.post("/api/rent-periods/:id/payments", requireAuth, staff, async (re
       rent_period_id: req.params.id,
       amount: paymentAmount,
       paid_on: paidOn,
+    });
+    // Le locataire reçoit une confirmation (notification RENT_PAID), avec le reste à payer s'il y en a un.
+    const left = remaining - cents(paymentAmount);
+    await notifyLeaseTenant(client, period.lease_id, {
+      type: "RENT_PAID",
+      title: left === 0 ? "Loyer payé" : "Paiement partiel enregistré",
+      body:
+        `Paiement de ${formatMoney(paymentAmount)} reçu pour le loyer de ${formatMonth(period.period_month)}.` +
+        (left === 0 ? " Ce loyer est entièrement payé." : ` Reste à payer : ${formatMoney(left / 100)}.`),
+      link: TENANT_RENTS_LINK,
     });
     return rows[0].id as string;
   });
