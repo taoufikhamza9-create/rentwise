@@ -242,3 +242,46 @@ def test_invalid_input_never_reaches_the_model(model, client):
     model.content = "{}"
     assert post(client, "/ai/severity", with_changes("/ai/severity", category="GARDEN")).status_code == 400
     assert model.call is None
+
+
+# --- Checklist: normal reasoning effort and safety net ------------------------
+
+def checklist_answer(*texts):
+    return json.dumps({"safety_warning": "Ne prenez aucun risque, attendez le technicien.",
+                       "steps": [{"order": i + 1, "text": t} for i, t in enumerate(texts)]})
+
+
+def test_checklist_uses_normal_reasoning_effort(model, client):
+    model.content = checklist_answer("Vérifiez le thermostat.", "Prenez une photo.")
+    assert post(client, "/ai/checklist", VALID["/ai/checklist"]).status_code == 200
+    assert model.call["reasoning_effort"] == "medium"
+
+
+@pytest.mark.parametrize("step", [
+    "Réenclenchez le disjoncteur s'il a sauté.",
+    "Ouvrez le TABLEAU ÉLECTRIQUE pour vérifier.",
+    "Fermez le robinet de gaz.",
+    "Démontez le cache du radiateur.",
+    "Montez sur une échelle pour regarder.",
+    "Si le radiateur est bloqué, essayez de le purger.",
+    "Utilisez un déboucheur chimique en suivant les instructions.",
+    "Ne touchez pas au disjoncteur.",  # refused too: the fixed checklist is safer than a doubt
+])
+def test_checklist_with_a_forbidden_step_is_502(model, client, step):
+    model.content = checklist_answer("Vérifiez le thermostat.", step)
+    res = post(client, "/ai/checklist", VALID["/ai/checklist"])
+    assert res.status_code == 502
+    assert res.get_json()["error"]["code"] == "AI_UNSAFE_ANSWER"
+
+
+def test_safe_checklist_passes_even_if_the_warning_mentions_the_panel(model, client):
+    # Only the steps are checked: the warning may say what NOT to do.
+    model.content = json.dumps({"safety_warning": "Ne touchez jamais au tableau électrique.",
+                                "steps": [{"order": 1, "text": "Quittez le logement et appelez le 15."},
+                                          {"order": 2, "text": "Notez l'odeur de gaz pour le technicien."}]})
+    assert post(client, "/ai/checklist", VALID["/ai/checklist"]).status_code == 200
+
+
+def test_safety_net_is_only_on_the_checklist(model, client):
+    model.content = json.dumps({"title": "Réparé", "message": "Le disjoncteur a été remplacé par le technicien."})
+    assert post(client, "/ai/status-update", VALID["/ai/status-update"]).status_code == 200

@@ -30,11 +30,11 @@ elles renvoient maintenant la réponse JSON de Groq, au format du contrat du J1.
 - `ai/prompts.py` : les consignes des 3 routes, en français, avec le format exact du contrat (mêmes champs et
   mêmes limites que `api/src/ai/contract.ts`).
 - `ai/app.py` : chaque route vérifie l'entrée (comme avant), puis appelle `ask_json`.
-- Tests : le modèle est remplacé par un faux (aucun appel réseau, aucune clé dans les tests). 39 tests pytest.
+- Tests : le modèle est remplacé par un faux (aucun appel réseau, aucune clé dans les tests). 50 tests pytest.
 - Nouvelle dépendance : `openai==3.65.0` (et ses dépendances, épinglées dans `requirements.txt`). Option A choisie par Anas.
 - `.env.example` : `GROQ_MODEL` facultatif.
 
-**Fichiers touchés** : `ai/llm.py`, `ai/prompts.py`, `ai/app.py`, `ai/tests/test_app.py`, `ai/requirements.txt`,
+**Fichiers touchés** : `ai/llm.py`, `ai/prompts.py`, `ai/safety.py`, `ai/app.py`, `ai/tests/test_app.py`, `ai/requirements.txt`,
 `.env.example`, `docs/journal.md`.
 
 **Choix et justification (pour l'oral)**
@@ -62,11 +62,23 @@ elles renvoient maintenant la réponse JSON de Groq, au format du contrat du J1.
 - Deux consignes corrigées après le premier essai : la fuite sous l'évier sortait URGENT (« fuite active » trop large),
   et le message de suivi affichait le code `SCHEDULED` au locataire.
 - Message de suivi sans créneau : aucun horaire ni nom inventé ; avec créneau et technicien : recopiés tels quels.
-- Limite trouvée : en effort bas, la checklist parle encore du disjoncteur ou du tableau électrique
-  (radiateur, prise), malgré la consigne qui l'interdit. Décision à prendre avec P1 (voir la PR #19).
+- Limite trouvée : en effort bas, la checklist parlait encore du disjoncteur ou du tableau électrique
+  (radiateur, prise), malgré la consigne qui l'interdit. Corrigé par A + B ci-dessous (choix d'Anas).
+
+**Checklist : effort normal (A) et filet de sécurité (B)**
+- A : la checklist repasse en effort de raisonnement normal (`medium`) ; gravité et message de suivi restent en `low`.
+  Le modèle suit mieux l'interdit, pour environ deux fois plus de jetons sur cette seule route.
+- B : `ai/safety.py`. Si une étape cite un geste interdit (disjoncteur, tableau électrique, fusible, compteur,
+  robinet ou installation de gaz, démonter, échelle, tournevis, fils électriques, purger, produit chimique),
+  Flask refuse toute la checklist :
+  502 `AI_UNSAFE_ANSWER`, et l'API affiche sa checklist fixe. Même « ne touchez pas au disjoncteur » est refusé :
+  mieux vaut la checklist fixe qu'un doute. Seules les étapes sont lues, pas l'avertissement (qui peut dire quoi éviter).
+- Pour l'oral : « le modèle n'est pas fiable à 100 % sur un interdit ; une liste de mots vérifiée par du code l'est ».
+- Essai réel après A + B : 4 checklists (radiateur, prise, évier bouché, gaz), plus aucun disjoncteur ni tableau.
+  « Purger le radiateur » et « déboucheur chimique » sont apparus : ajoutés à la liste.
 
 **Comment tester**
-- `cd ai`, `.venv/Scripts/python -m pip install -r requirements-dev.txt`, puis `.venv/Scripts/python -m pytest -q` : 39 tests OK.
+- `cd ai`, `.venv/Scripts/python -m pip install -r requirements-dev.txt`, puis `.venv/Scripts/python -m pytest -q` : 50 tests OK.
 - Avec une vraie clé Groq dans `GROQ_API_KEY` : `flask --app app run`, puis
   `Invoke-RestMethod -Method Post -Uri http://localhost:5000/ai/severity -Headers @{"X-Internal-Key"=$k} -ContentType "application/json" -Body '{"title":"Odeur de gaz","description":"Ça sent le gaz dans la cuisine","category":"APPLIANCE"}'`
   → `severity` URGENT, `risk_signals` avec GAS_SMELL.

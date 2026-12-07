@@ -5,6 +5,7 @@ from flask import Flask, jsonify, request
 
 import prompts
 from llm import AIError, ask_json
+from safety import unsafe_step
 
 app = Flask(__name__)
 
@@ -117,7 +118,14 @@ def checklist():
         required=["title", "description", "category", "severity"],
         enums={"category": CATEGORIES, "severity": SEVERITIES},
     )
-    return jsonify(ask_json(prompts.CHECKLIST, body))
+    # Normal reasoning effort here: at "low", the model ignored the ban on the electrical panel.
+    answer = ask_json(prompts.CHECKLIST, body, reasoning_effort="medium")
+    word = unsafe_step(answer)
+    if word:
+        # Safety net: a dangerous step never reaches the tenant; the API shows its fixed checklist.
+        app.logger.warning("Checklist refused: forbidden step (%s)", word)
+        raise AIError("AI_UNSAFE_ANSWER", "AI checklist contains a step that is not safe for a tenant", 502)
+    return jsonify(answer)
 
 
 @app.post("/ai/status-update")

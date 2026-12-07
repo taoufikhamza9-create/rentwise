@@ -29,8 +29,12 @@ class AIError(Exception):
         self.status = status
 
 
-def ask_json(system, data):
-    """Ask the model; return its JSON answer as a dict, or raise AIError."""
+def ask_json(system, data, reasoning_effort="low"):
+    """Ask the model; return its JSON answer as a dict, or raise AIError.
+
+    reasoning_effort: "low" by default (fewer tokens, faster). The checklist asks for "medium":
+    at low effort the model ignored the ban on the electrical panel.
+    """
     api_key = os.environ.get("GROQ_API_KEY", "")
     if not api_key:
         raise AIError("AI_UNAVAILABLE", "GROQ_API_KEY is not configured", 503)
@@ -50,7 +54,7 @@ def ask_json(system, data):
             max_completion_tokens=800,
             # gpt-oss "thinks" before answering. Low effort: about half the tokens (free tier: 8,000 per minute)
             # and a faster answer, with the same severities in our tests.
-            reasoning_effort="low",
+            reasoning_effort=reasoning_effort,
         )
     except openai.APITimeoutError:
         log.warning("Groq timeout after %s s", TIMEOUT_SECONDS)
