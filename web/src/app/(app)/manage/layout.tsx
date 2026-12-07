@@ -8,6 +8,7 @@ import { SubNav } from "@/components/SubNav";
 
 const LINKS = [
   { href: "/manage", label: "Accueil" },
+  { href: "/manage/tickets", label: "Demandes" },
   { href: "/manage/properties", label: "Biens" },
   { href: "/manage/leases", label: "Baux" },
 ];
