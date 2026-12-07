@@ -17,6 +17,56 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-06 · Écrans biens, logements, baux, page « mon bail » et bandeau d'urgence (PR #17) · P2
+
+**Objectif** : J3 de P2, partie écrans (sur l'API de la PR #13), et le bandeau d'urgence du J5.
+
+**Ce qui a été fait**
+- `/manage/properties` : liste des biens ; ADMIN ajoute un bien.
+- `/manage/properties/[id]` : détail ; ADMIN modifie le bien et affecte ou retire un gestionnaire ;
+  ADMIN et MANAGER ajoutent un logement ; liste des baux du bien.
+- `/manage/leases` : liste des baux avec filtre par statut, boutons « Activer » et « Résilier » (avec confirmation),
+  formulaire de création (bien → logement, locataire, dates, loyer, échéance, jours de grâce).
+- `/portal/lease` : « Mon bail » pour le locataire (bail en cours, puis l'historique).
+- Bandeau « En cas de danger… appelez le 15 ou le 112 » en haut de toutes les pages du portail.
+- Liens de navigation dans `/manage` et `/portal`.
+- API : `GET /api/managers` (ADMIN) et `GET /api/tenants` (ADMIN, MANAGER) pour les listes des formulaires,
+  comptes actifs seulement, id, nom et e-mail.
+
+**Fichiers touchés** : `web/src/app/(app)/manage/**`, `web/src/app/(app)/portal/{layout.tsx,lease/page.tsx}`,
+`web/src/components/{ui.tsx,SubNav.tsx,EmergencyBanner.tsx}`, `web/src/lib/{types.ts,useApi.ts,format.ts}`,
+`api/src/routes/people.ts`, `api/src/app.ts`, `api/test/propertiesLeases.test.ts`, `docs/journal.md`.
+
+**Choix et justification (pour l'oral)**
+- *Le front n'affiche que ce que l'API renvoie* : le filtre par propriétaire est dans l'API. Les boutons réservés
+  à ADMIN sont cachés aux autres rôles, mais c'est l'API qui refuse vraiment (403 ou 404).
+- *Un petit hook `useApi(path)`* : chargement, erreur et `reload()` après une action, écrit une fois pour toutes les pages.
+- *Erreurs de l'API affichées telles quelles* (« Bien introuvable », « Ce logement a déjà un bail actif… ») :
+  elles sont déjà en français et expliquent quoi faire.
+- *Dates affichées sans passer par `Date`* : « 2026-01-01 » devient « 01/01/2026 » par découpage, jamais la veille.
+- *Bandeau dans le layout du portail* : présent sur chaque page sans rien ajouter page par page.
+
+**Comment tester** : API en local (`npm run dev` dans `api/`), front (`npm run dev` dans `web/`), se connecter en
+admin : créer un bien, un logement, affecter le gestionnaire, créer un bail puis l'activer ; se connecter en locataire
+(autre onglet) : « Mon bail » et le bandeau. `npm run build` et `npx eslint src` OK dans `web/`.
+
+**Reste à faire** : tableau de bord (accueil de `/manage`, J5).
+
+**Après la relecture de P1 sur la PR #13**
+- Ajouter un logement et créer, activer ou résilier un bail sont réservés à l'ADMIN dans l'API. Les écrans suivent :
+  le formulaire « Ajouter un logement », le formulaire de création de bail et la colonne Actions (Activer, Résilier)
+  ne s'affichent que pour l'ADMIN. Le MANAGER voit les biens, logements et baux en lecture seule.
+- Pourquoi cacher et pas seulement laisser l'API refuser : un bouton qui répond toujours 403 est un piège pour
+  l'utilisateur. L'API reste la vraie protection (403 même si on appelle la route à la main).
+- Comment tester : se connecter en gestionnaire, aucun bouton d'écriture sur un bien ni dans « Baux » ; en admin,
+  tout est là.
+- `GET /api/tenants` réservé à l'ADMIN (point 4 de la relecture, corrigé par Claude pour Rachiid le 7 décembre) :
+  seul l'ADMIN crée un bail, donc le MANAGER n'a plus besoin de la liste de tous les locataires (nom, e-mail).
+  Loi 09-08 : on ne montre pas les données d'un locataire à un gestionnaire qui ne gère pas son bien.
+  Test : un MANAGER reçoit 403.
+
+---
+
 ## 2026-12-06 · API biens, affectations, logements et baux (PR #13) · P2
 
 **Objectif** : J3 de P2, partie API. Le personnel gère ses biens, leurs gestionnaires, leurs logements et leurs baux ;
