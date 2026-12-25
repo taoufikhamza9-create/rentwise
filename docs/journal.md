@@ -17,6 +17,66 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-25 · Captures d'écran de l'application (PR #33) · P2
+
+**Objectif** : avoir des images à jour de la nouvelle interface pour l'oral et la documentation.
+
+**Ce qui a été fait** : 26 captures des trois rôles, 18 sur ordinateur et 8 sur téléphone. Elles suivent une même demande :
+signalée par le locataire, planifiée par le gestionnaire, puis message reçu par le locataire.
+
+**Fichiers touchés** : `docs/screenshots/desktop/`, `docs/screenshots/mobile/`.
+
+**Choix et justification (pour l'oral)**
+- *Base jetable remplie par les migrations et le seed* : uniquement des données fictives (loi 09-08), et la base de démo n'est pas modifiée.
+- *Vraies réponses de l'IA* : gravité, vérifications et message viennent de Groq, signalés par l'étoile indigo.
+
+**Comment tester** : ouvrir les images ; elles doivent correspondre aux pages de la branche.
+
+**Reste à faire** : refaire les captures si l'interface change. Groq a refusé un appel pendant les essais
+(`BadRequestError` sur `/ai/checklist`) : le repli a pris le relais, cause à chercher avant la démo.
+
+---
+
+## 2026-12-25 · Refonte de l'interface et des parcours (PR #33) · P2
+
+**Objectif** : une interface cohérente avec la charte sur toutes les pages, et des parcours plus courts pour les trois rôles.
+La page de connexion ne change pas.
+
+**Ce qui a été fait**
+- Navigation : menu latéral sombre avec le motif sur ordinateur, barre d'onglets en bas sur téléphone et tablette
+  (`AppShell`, remplace `SubNav`). Nombre de notifications non lues toujours visible.
+- Accueil du personnel : trois chiffres à traiter (urgences, visites à planifier, loyers en retard) ; chacun ouvre la liste déjà filtrée.
+- Accueil du locataire : « Signaler un problème » en premier, puis demandes en cours, prochaine intervention et reste à payer.
+- Demandes : page « Signaler un problème » avec une tuile par catégorie, étapes de la demande, historique,
+  et une seule action principale à la fois pour le gestionnaire.
+- Listes : filtres avec compteurs, recherche sans accents ni majuscules, tableaux lisibles en fiches sur téléphone.
+- Actions : formulaires en fenêtre de dialogue, confirmation claire avant une action définitive, message de réussite,
+  erreurs à côté du bouton, écrans de chargement et listes vides expliquées.
+
+**Fichiers touchés** : `web/src/components/` (`AppShell`, `Dialog`, `Toast`, `PropertyDialog`, `icons`, `tickets` nouveaux ; `ui`, `rents`,
+`Notifications`, `EmergencyBanner`), `web/src/lib/` (`useAction`, `useQueryParam` nouveaux ; `auth`, `format`, `rents`, `tickets`),
+toutes les pages de `web/src/app/(app)/`, `web/src/app/globals.css`. Aucun changement dans `api/` ni `ai/`.
+
+**Choix et justification (pour l'oral)**
+- *Aucune nouvelle dépendance* : icônes en SVG dans un seul fichier, et `<dialog>` natif du navigateur, qui gère seul
+  le focus, la touche Échap et le blocage de la page derrière.
+- *Une couleur, un sens* : sarcelle = cliquable, vert, orange et rouge = statut, indigo = écrit par l'IA.
+- *Filtre dans l'URL* : un chiffre de l'accueil peut ouvrir une liste filtrée, et la page se recharge sans perdre le filtre.
+- *Recherche et filtres côté navigateur* : l'API renvoie déjà toute la liste de l'utilisateur, cloisonnée. Avec des milliers de lignes,
+  il faudrait une pagination côté API.
+- *Le front ne décide pas des droits* : il masque les actions impossibles, l'API reste seule à les refuser.
+
+**Comment tester**
+- `npm run lint` et `npm run build` dans `web/` : aucune erreur.
+- Locataire : signaler une fuite, faire les vérifications, demander une visite.
+- Gestionnaire : accueil, « Visites à planifier », planifier, publier le message, démarrer, résoudre, clôturer.
+- Bailleur : accueil, « Loyers en retard », enregistrer un paiement ; ajouter un logement dans un bien.
+- Refaire un parcours à 390 px de large : aucune page ne déborde sur le côté.
+
+**Reste à faire** : pagination des loyers (la liste est longue sur téléphone) ; relecture par P1 des pages tickets et loyers.
+
+---
+
 ## 2026-12-25 · Nouveau logo, page de connexion en deux colonnes et bouton « Tester la démo » (PR #32) · P2
 
 **Objectif** : appliquer la charte graphique (`docs/rentwise-logo-kit`) à toute l'application, avoir une page de connexion
