@@ -1,178 +1,120 @@
 "use client";
 
 // /manage/tickets/[id] : une demande, côté personnel (ADMIN, MANAGER).
-// - Statut : un bouton par passage permis (allowed_transitions, calculé par l'API). Planifier demande technicien
-//   et créneau ; passer de « en cours » à « résolu » demande une note.
+// - En haut : où en est la demande, et un bouton par passage permis (allowed_transitions, calculé par l'API).
+//   L'étape suivante est le bouton principal. Planifier demande technicien et créneau ; résoudre demande une note.
 // - Messages au locataire (décision n° 6) : après une action, l'API prépare un brouillon (IA ou gabarit) ;
 //   le personnel le relit, le corrige si besoin, puis le publie. Le locataire ne voit que les messages publiés.
-// - Intervention, gravité, note interne, résultat de la checklist et historique.
+// - À droite : intervention, gravité, historique. Les modifications s'ouvrent dans une fenêtre.
 
-import { useState, type ReactNode, type SubmitEvent } from "react";
-import Link from "next/link";
+import { useState, type SubmitEvent } from "react";
 import { useParams } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import {
   CATEGORY_LABELS,
   SEVERITY_LABELS,
   TICKET_STATUS_LABELS,
-  formatDateTime,
+  formatOn,
+  formatSlot,
   inputToSlot,
   slotToInput,
+  place,
+  severityReason,
 } from "@/lib/format";
-import { describeEvent } from "@/lib/ticketEvents";
-import { errorMessage, useApi } from "@/lib/useApi";
-import type { Severity, StatusUpdate, Ticket, TicketDetail, TicketStatus } from "@/lib/types";
+import { SEVERITIES, needsScheduling } from "@/lib/tickets";
+import { useAction } from "@/lib/useAction";
+import { useApi } from "@/lib/useApi";
+import type { Severity, StatusUpdate, Ticket, TicketChecklist, TicketDetail, TicketEvent, TicketStatus } from "@/lib/types";
+import { ConfirmDialog, Dialog, DialogActions } from "@/components/Dialog";
+import { useToast } from "@/components/Toast";
+import { Icon } from "@/components/icons";
+import { TicketProgress, Timeline } from "@/components/tickets";
 import {
-  Empty,
+  BackLink,
   ErrorText,
   Field,
+  LoadError,
   Loading,
-  PageTitle,
+  Notice,
+  Page,
+  PageHeader,
   Section,
   SeverityBadge,
+  SourceLabel,
   TicketStatusBadge,
+  badgeClass,
   buttonClass,
+  cardClass,
   inputClass,
   smallButtonClass,
 } from "@/components/ui";
 
-const SEVERITIES = Object.keys(SEVERITY_LABELS) as Severity[];
 const FINAL: TicketStatus[] = ["CLOSED", "CANCELLED"];
-
-const SOURCE_LABELS = { AI: "assistant IA", FALLBACK: "règles de secours", STAFF: "personnel" } as const;
+const BACK = { href: "/manage/tickets", label: "Demandes" };
 
 export default function StaffTicketPage() {
   const { id } = useParams<{ id: string }>();
   const { data, error, reload } = useApi<TicketDetail>(`/api/tickets/${id}`);
 
-  if (error) {
-    return (
-      <main className="p-8">
-        <ErrorText message={error} />
-        <BackLink />
-      </main>
-    );
-  }
   if (!data) {
     return (
-      <main className="p-8">
-        <Loading />
-      </main>
+      <Page>
+        <BackLink {...BACK} />
+        <LoadError message={error} onRetry={reload} />
+        {!error && <Loading />}
+      </Page>
     );
   }
 
   const { ticket, checklist, events, updates, allowed_transitions: allowed } = data;
   const editable = !FINAL.includes(ticket.status);
-  const drafts = updates.filter((u) => !u.is_published);
-  const published = updates.filter((u) => u.is_published);
 
   return (
-    <main className="max-w-4xl p-8">
-      <BackLink />
-      <p className="mt-4 text-sm text-gray-500">
-        {ticket.reference} · {CATEGORY_LABELS[ticket.category]}
-        {ticket.location && ` · ${ticket.location}`} · créée le {formatDateTime(ticket.created_at)}
-      </p>
-      <PageTitle>{ticket.title}</PageTitle>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <TicketStatusBadge status={ticket.status} />
-        <SeverityBadge severity={ticket.severity} />
-        {ticket.needs_visit && <span className="rounded bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-800">Visite demandée</span>}
-      </div>
-      <p className="mt-2 text-sm text-gray-600">
-        {ticket.tenant_name} · {ticket.property_name} · {ticket.unit_label}
-      </p>
-      <p className="mt-3 whitespace-pre-line text-gray-700">{ticket.description}</p>
-      <p className="mt-3 text-sm text-gray-600">
-        <span className="font-medium">Gravité {SEVERITY_LABELS[ticket.severity].toLowerCase()}</span> (
-        {SOURCE_LABELS[ticket.severity_source]}) : {ticket.severity_rationale}
-      </p>
-
-      {allowed.length > 0 && <StatusActions ticket={ticket} allowed={allowed} onDone={reload} />}
-
-      <Section title="Messages au locataire">
-        {drafts.length === 0 && published.length === 0 && (
-          <Empty>Aucun message. Un brouillon est préparé après chaque action (statut, intervention, note).</Empty>
-        )}
-        <div className="space-y-3">
-          {drafts.map((u) => (
-            <Draft key={u.id} ticketId={ticket.id} update={u} onDone={reload} />
-          ))}
-          {published.map((u) => (
-            <div key={u.id} className="rounded border p-3">
-              <p className="text-xs text-green-700">Publié le {u.published_at && formatDateTime(u.published_at)}</p>
-              <p className="font-medium">{u.title}</p>
-              <p className="mt-1 whitespace-pre-line text-sm text-gray-700">{u.body}</p>
+    <Page>
+      <PageHeader
+        back={BACK}
+        title={ticket.title}
+        subtitle={
+          <>
+            <p>
+              {ticket.tenant_name}, {place(ticket)}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <SeverityBadge severity={ticket.severity} />
+              <TicketStatusBadge status={ticket.status} />
+              {needsScheduling(ticket) && <span className={`${badgeClass} bg-amber-100 text-amber-800`}>Visite demandée</span>}
             </div>
-          ))}
+          </>
+        }
+      />
+      <LoadError message={error} onRetry={reload} />
+
+      <div className={`${cardClass} mb-6 p-5`}>
+        <TicketProgress status={ticket.status} events={events} />
+        {allowed.length > 0 && <StatusActions ticket={ticket} allowed={allowed} onDone={reload} />}
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <Section title="Le problème">
+            <p className="whitespace-pre-line text-slate-800">{ticket.description}</p>
+            <p className="mt-4 text-sm text-slate-500">
+              {ticket.reference}, {CATEGORY_LABELS[ticket.category].toLowerCase()}
+              {ticket.location && `, ${ticket.location}`}, signalé {formatOn(ticket.created_at)}
+            </p>
+          </Section>
+          <Messages ticketId={ticket.id} updates={updates} onDone={reload} />
+          {checklist && <ChecklistResult checklist={checklist} needsVisit={ticket.needs_visit} />}
         </div>
-      </Section>
 
-      {editable && <Assignment ticket={ticket} onDone={reload} />}
-      {editable && <SeverityForm ticket={ticket} onDone={reload} />}
-      {editable && <NoteForm ticketId={ticket.id} onDone={reload} />}
-
-      {checklist && (
-        <Section title="Checklist du locataire">
-          <p className="text-sm text-amber-900">Sécurité : {checklist.safety_warning}</p>
-          <ol className="mt-2 space-y-1 text-sm">
-            {checklist.steps.map((s) => (
-              <li key={s.order}>
-                <span className="inline-block w-5">{checklist.completed_at ? (s.done ? "✓" : "–") : `${s.order}.`}</span>
-                {s.text}
-              </li>
-            ))}
-          </ol>
-          <p className="mt-2 text-sm text-gray-600">
-            {checklist.completed_at
-              ? `Rendue le ${formatDateTime(checklist.completed_at)} : ${ticket.needs_visit ? "visite demandée" : "pas de visite"}.`
-              : "Pas encore remplie par le locataire."}{" "}
-            Étapes proposées par : {SOURCE_LABELS[checklist.source]}.
-          </p>
-        </Section>
-      )}
-
-      <Section title="Historique">
-        <ol className="space-y-2 text-sm">
-          {events.map((e) => (
-            <li key={e.id}>
-              <span className="text-gray-500">{formatDateTime(e.created_at)}</span> · {describeEvent(e)}
-              {e.actor_name && <span className="text-gray-500"> ({e.actor_name})</span>}
-            </li>
-          ))}
-        </ol>
-      </Section>
-    </main>
+        <div className="space-y-6">
+          <Intervention ticket={ticket} editable={editable} onDone={reload} />
+          <SeverityCard ticket={ticket} editable={editable} onDone={reload} />
+          <History ticketId={ticket.id} events={events} editable={editable} onDone={reload} />
+        </div>
+      </div>
+    </Page>
   );
-}
-
-function BackLink() {
-  return (
-    <Link href="/manage/tickets" className="text-sm underline">
-      ← Demandes
-    </Link>
-  );
-}
-
-// Formulaire réutilisé : état d'envoi et message d'erreur, puis rechargement de la page.
-function useAction(onDone: () => void) {
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  async function run(action: () => Promise<unknown>): Promise<boolean> {
-    setError(null);
-    setBusy(true);
-    try {
-      await action();
-      onDone();
-      return true;
-    } catch (err) {
-      setError(errorMessage(err));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { error, busy, run };
 }
 
 // --- Statut ----------------------------------------------------------------------------------
@@ -181,124 +123,173 @@ const ACTION_LABELS: Record<TicketStatus, string> = {
   OPEN: "Rouvrir",
   TROUBLESHOOTING: "Vérifications",
   SCHEDULED: "Planifier l'intervention",
-  IN_PROGRESS: "Intervention commencée",
-  RESOLVED: "Marquer comme résolu",
-  CLOSED: "Clôturer",
+  IN_PROGRESS: "Démarrer l'intervention",
+  RESOLVED: "Marquer comme résolue",
+  CLOSED: "Clôturer la demande",
   CANCELLED: "Annuler la demande",
 };
 
 function StatusActions({ ticket, allowed, onDone }: { ticket: Ticket; allowed: TicketStatus[]; onDone: () => void }) {
-  const { error, busy, run } = useAction(onDone);
-  const [pending, setPending] = useState<TicketStatus | null>(null); // passage qui attend des informations
-  const [technician, setTechnician] = useState(ticket.technician_name ?? "");
-  const [phone, setPhone] = useState(ticket.technician_phone ?? "");
-  const [slot, setSlot] = useState(slotToInput(ticket.scheduled_for));
+  const toast = useToast();
+  const { busy, error, run } = useAction();
+  const [pending, setPending] = useState<TicketStatus | null>(null); // passage ouvert dans une fenêtre
   const [note, setNote] = useState("");
 
+  // Depuis « résolue », IN_PROGRESS est un retour en arrière : l'étape suivante est la clôture.
+  const reopening = ticket.status === "RESOLVED";
+  const label = (to: TicketStatus) => (to === "IN_PROGRESS" && reopening ? "Reprendre l'intervention" : ACTION_LABELS[to]);
+  const next = allowed.find((to) => to !== "CANCELLED" && !(to === "IN_PROGRESS" && reopening));
+  const others = allowed.filter((to) => to !== next);
+
   // Ce que l'API exige (ticketTransitions.ts) : technicien et créneau pour planifier, note pour résoudre une intervention.
-  const needsForm = (to: TicketStatus) => to === "SCHEDULED" || (to === "RESOLVED" && ticket.status === "IN_PROGRESS");
+  const needsDialog = (to: TicketStatus) => to === "SCHEDULED" || to === "CANCELLED" || (to === "RESOLVED" && ticket.status === "IN_PROGRESS");
 
-  const send = (to: TicketStatus) =>
-    run(() =>
-      apiFetch(`/api/tickets/${ticket.id}/transition`, {
-        method: "POST",
-        body:
-          to === "SCHEDULED"
-            ? { to, technician_name: technician.trim() || null, technician_phone: phone.trim() || null, scheduled_for: inputToSlot(slot) }
-            : { to, note: note.trim() || null },
-      }),
-    ).then((ok) => ok && setPending(null));
+  const send = (to: TicketStatus, body: object = {}) =>
+    run(
+      () => apiFetch(`/api/tickets/${ticket.id}/transition`, { method: "POST", body: { to, ...body } }),
+      () => {
+        toast(`Nouveau statut : ${TICKET_STATUS_LABELS[to].toLowerCase()}.`);
+        setPending(null);
+        setNote("");
+        onDone();
+      },
+    );
 
-  function click(to: TicketStatus) {
-    if (needsForm(to)) return setPending(to);
-    if (to === "CANCELLED" && !window.confirm("Annuler cette demande ? Le locataire sera prévenu.")) return;
-    void send(to);
-  }
-
-  function submit(e: SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (pending) void send(pending);
-  }
+  const click = (to: TicketStatus) => (needsDialog(to) ? setPending(to) : void send(to));
 
   return (
-    <Section title={`Statut : ${TICKET_STATUS_LABELS[ticket.status]}`}>
-      <div className="flex flex-wrap gap-2">
-        {allowed.map((to) => (
-          <button key={to} type="button" disabled={busy} className={smallButtonClass} onClick={() => click(to)}>
-            {ACTION_LABELS[to]}
+    <div className="mt-6 border-t border-slate-100 pt-4">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        {next && (
+          <button type="button" disabled={busy} className={`${buttonClass} h-10`} onClick={() => click(next)}>
+            {label(next)}
+          </button>
+        )}
+        {others.map((to) => (
+          <button key={to} type="button" disabled={busy} className={`${smallButtonClass} h-10 px-4`} onClick={() => click(to)}>
+            {label(to)}
           </button>
         ))}
       </div>
-      {pending && (
-        <form onSubmit={submit} className="mt-3 grid max-w-2xl grid-cols-1 gap-3 rounded border p-3 sm:grid-cols-3">
-          {pending === "SCHEDULED" ? (
-            <>
-              <Field label="Technicien">
-                <input required value={technician} onChange={(e) => setTechnician(e.target.value)} maxLength={100} className={inputClass} />
-              </Field>
-              <Field label="Téléphone (facultatif)">
-                <input value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} className={inputClass} />
-              </Field>
-              <Field label="Créneau (heure du Maroc)">
-                <input required type="datetime-local" value={slot} onChange={(e) => setSlot(e.target.value)} className={inputClass} />
-              </Field>
-            </>
-          ) : (
-            <div className="sm:col-span-3">
-              <Field label="Note de résolution (ce qui a été fait)">
-                <textarea required value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} className={inputClass} />
-              </Field>
-            </div>
-          )}
-          <div className="flex gap-2 sm:col-span-3">
-            <button type="submit" disabled={busy} className={buttonClass}>
-              {ACTION_LABELS[pending]}
-            </button>
-            <button type="button" className={smallButtonClass} onClick={() => setPending(null)}>
-              Fermer
-            </button>
-          </div>
-        </form>
+      {!pending && <ErrorText message={error} />}
+
+      {pending === "SCHEDULED" && (
+        <InterventionDialog
+          ticket={ticket}
+          required
+          title="Planifier l'intervention"
+          label="Planifier"
+          busy={busy}
+          error={error}
+          onSubmit={(values) => void send("SCHEDULED", values)}
+          onClose={() => setPending(null)}
+        />
       )}
-      <ErrorText message={error} />
+      {pending === "RESOLVED" && (
+        <Dialog title="Marquer comme résolue" description="Un brouillon de message est préparé pour le locataire." onClose={() => setPending(null)}>
+          <form
+            onSubmit={(e: SubmitEvent<HTMLFormElement>) => {
+              e.preventDefault();
+              void send("RESOLVED", { note: note.trim() });
+            }}
+          >
+            <Field label="Ce qui a été fait">
+              <textarea
+                required
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                maxLength={1000}
+                rows={4}
+                placeholder="Ex. Joint du siphon remplacé, plus aucune fuite."
+                className={inputClass}
+              />
+            </Field>
+            <DialogActions label="Marquer comme résolue" busy={busy} error={error} onCancel={() => setPending(null)} />
+          </form>
+        </Dialog>
+      )}
+      {pending === "CANCELLED" && (
+        <ConfirmDialog
+          title="Annuler cette demande ?"
+          label="Annuler la demande"
+          busy={busy}
+          error={error}
+          onConfirm={() => void send("CANCELLED")}
+          onClose={() => setPending(null)}
+        >
+          Le locataire sera prévenu. Une demande annulée ne peut pas être rouverte.
+        </ConfirmDialog>
+      )}
+    </div>
+  );
+}
+
+// --- Messages au locataire -------------------------------------------------------------------
+
+function Messages({ ticketId, updates, onDone }: { ticketId: string; updates: StatusUpdate[]; onDone: () => void }) {
+  const drafts = updates.filter((u) => !u.is_published);
+  const published = updates.filter((u) => u.is_published);
+  return (
+    <Section title="Messages au locataire">
+      {updates.length === 0 && (
+        <p className="text-sm text-slate-600">Aucun message. Un brouillon est préparé après chaque action (statut, intervention, note).</p>
+      )}
+      <div className="space-y-4">
+        {drafts.map((u) => (
+          <Draft key={u.id} ticketId={ticketId} update={u} onDone={onDone} />
+        ))}
+        {published.map((u) => (
+          <article key={u.id} className="rounded-lg border border-slate-200 px-4 py-3">
+            <h3 className="font-medium text-slate-900">{u.title}</h3>
+            <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{u.body}</p>
+            {u.published_at && <p className="mt-2 text-xs text-slate-500">Publié {formatOn(u.published_at)}</p>}
+          </article>
+        ))}
+      </div>
     </Section>
   );
 }
 
-// --- Brouillon de message --------------------------------------------------------------------
-
 function Draft({ ticketId, update, onDone }: { ticketId: string; update: StatusUpdate; onDone: () => void }) {
-  const { error, busy, run } = useAction(onDone);
+  const toast = useToast();
+  const { busy, error, run } = useAction();
   const [title, setTitle] = useState(update.title);
   const [body, setBody] = useState(update.body);
   const changed = title !== update.title || body !== update.body;
   const path = `/api/tickets/${ticketId}/updates/${update.id}`;
 
+  const save = () => apiFetch(path, { method: "PATCH", body: { title: title.trim(), body: body.trim() } });
+  function done(message: string) {
+    toast(message);
+    onDone();
+  }
+
   // Publier : si le texte a été corrigé, il est d'abord enregistré (source STAFF), puis publié.
   const publish = () =>
-    run(async () => {
-      if (changed) await apiFetch(path, { method: "PATCH", body: { title: title.trim(), body: body.trim() } });
-      await apiFetch(`${path}/publish`, { method: "POST" });
-    });
+    run(
+      async () => {
+        if (changed) await save();
+        await apiFetch(`${path}/publish`, { method: "POST" });
+      },
+      () => done("Message publié. Le locataire est prévenu."),
+    );
 
   return (
-    <div className="rounded border border-amber-300 bg-amber-50 p-3">
-      <p className="text-xs text-amber-800">
-        Brouillon ({SOURCE_LABELS[update.source]}), préparé le {formatDateTime(update.created_at)} : à relire avant de publier.
-      </p>
-      <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} className={`${inputClass} mt-2 font-medium`} aria-label="Titre du message" />
-      <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={500} rows={3} className={`${inputClass} mt-2`} aria-label="Message" />
-      <div className="mt-2 flex gap-2">
+    <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+        <p className="font-semibold text-amber-900">Brouillon à relire</p>
+        <p className="text-slate-700">
+          Écrit par : <SourceLabel source={update.source} />
+        </p>
+      </div>
+      <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} className={`${inputClass} font-medium`} aria-label="Titre du message" />
+      <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={500} rows={4} className={`${inputClass} mt-2`} aria-label="Message" />
+      <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" disabled={busy || !title.trim() || !body.trim()} className={buttonClass} onClick={() => void publish()}>
           Publier pour le locataire
         </button>
         {changed && (
-          <button
-            type="button"
-            disabled={busy}
-            className={smallButtonClass}
-            onClick={() => void run(() => apiFetch(path, { method: "PATCH", body: { title: title.trim(), body: body.trim() } }))}
-          >
+          <button type="button" disabled={busy} className={smallButtonClass} onClick={() => void run(save, () => done("Brouillon enregistré."))}>
             Enregistrer sans publier
           </button>
         )}
@@ -308,124 +299,290 @@ function Draft({ ticketId, update, onDone }: { ticketId: string; update: StatusU
   );
 }
 
-// --- Intervention, gravité, note ----------------------------------------------------------------
+// --- Checklist remplie par le locataire --------------------------------------------------------
 
-function FormSection({ title, children }: { title: string; children: ReactNode }) {
+function ChecklistResult({ checklist, needsVisit }: { checklist: TicketChecklist; needsVisit: boolean | null }) {
+  const completed = checklist.completed_at;
   return (
-    <Section title={title}>
-      <div className="max-w-2xl">{children}</div>
+    <Section title="Vérifications du locataire">
+      <p className="text-sm text-slate-600">
+        {completed
+          ? `Rendues ${formatOn(completed)} : ${needsVisit ? "le locataire demande une visite." : "pas de visite demandée."}`
+          : "Pas encore remplies par le locataire."}
+      </p>
+      <ol className="mt-4 space-y-2.5 text-sm">
+        {checklist.steps.map((s) => (
+          <li key={s.order} className="flex gap-3">
+            <span
+              className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs font-medium ${
+                completed && s.done ? "bg-green-100 text-green-800" : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {completed && s.done ? <Icon name="check" className="h-3.5 w-3.5" /> : s.order}
+            </span>
+            <span className="text-slate-800">
+              {s.text}
+              {completed && !s.done && <span className="text-slate-500"> (non fait)</span>}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-4">
+        <Notice tone="warning" icon="alert">
+          {checklist.safety_warning}
+        </Notice>
+      </div>
+      <p className="mt-3 text-xs text-slate-500">
+        Étapes proposées par : <SourceLabel source={checklist.source} />
+      </p>
     </Section>
   );
 }
 
-function Assignment({ ticket, onDone }: { ticket: Ticket; onDone: () => void }) {
-  const { error, busy, run } = useAction(onDone);
+// --- Intervention ----------------------------------------------------------------------------
+
+interface InterventionValues {
+  technician_name: string | null;
+  technician_phone: string | null;
+  scheduled_for: string | null;
+}
+
+function Intervention({ ticket, editable, onDone }: { ticket: Ticket; editable: boolean; onDone: () => void }) {
+  const toast = useToast();
+  const { busy, error, run } = useAction();
+  const [editing, setEditing] = useState(false);
+  const planned = ticket.technician_name !== null || ticket.scheduled_for !== null;
+
+  const save = (values: InterventionValues) =>
+    run(
+      () => apiFetch(`/api/tickets/${ticket.id}/assignment`, { method: "PATCH", body: values }),
+      () => {
+        toast("Intervention mise à jour.");
+        setEditing(false);
+        onDone();
+      },
+    );
+
+  return (
+    <Section
+      title="Intervention"
+      action={
+        editable && (
+          <button type="button" className={smallButtonClass} aria-label="Modifier l'intervention" onClick={() => setEditing(true)}>
+            {planned ? "Modifier" : "Renseigner"}
+          </button>
+        )
+      }
+    >
+      {planned ? (
+        <ul className="space-y-3 text-sm">
+          {ticket.scheduled_for && (
+            <li className="flex gap-3">
+              <Icon name="calendar" className="h-5 w-5 text-slate-500" />
+              <span className="first-letter:uppercase">{formatSlot(ticket.scheduled_for)}</span>
+            </li>
+          )}
+          {ticket.technician_name && (
+            <li className="flex gap-3">
+              <Icon name="user" className="h-5 w-5 text-slate-500" />
+              {ticket.technician_name}
+            </li>
+          )}
+          {ticket.technician_phone && (
+            <li className="flex gap-3">
+              <Icon name="phone" className="h-5 w-5 text-slate-500" />
+              <a href={`tel:${ticket.technician_phone.replace(/\s/g, "")}`} className="font-medium">
+                {ticket.technician_phone}
+              </a>
+            </li>
+          )}
+        </ul>
+      ) : (
+        <p className="text-sm text-slate-600">Ni technicien ni créneau pour l&apos;instant.</p>
+      )}
+      {editing && (
+        <InterventionDialog
+          ticket={ticket}
+          title="Modifier l'intervention"
+          label="Enregistrer"
+          busy={busy}
+          error={error}
+          onSubmit={(values) => void save(values)}
+          onClose={() => setEditing(false)}
+        />
+      )}
+    </Section>
+  );
+}
+
+// Technicien, téléphone, créneau : pour planifier (obligatoire) ou pour corriger l'intervention.
+function InterventionDialog({
+  ticket,
+  title,
+  label,
+  required = false,
+  busy,
+  error,
+  onSubmit,
+  onClose,
+}: {
+  ticket: Ticket;
+  title: string;
+  label: string;
+  required?: boolean;
+  busy: boolean;
+  error: string | null;
+  onSubmit: (values: InterventionValues) => void;
+  onClose: () => void;
+}) {
   const [technician, setTechnician] = useState(ticket.technician_name ?? "");
   const [phone, setPhone] = useState(ticket.technician_phone ?? "");
   const [slot, setSlot] = useState(slotToInput(ticket.scheduled_for));
 
   function submit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    void run(() =>
-      apiFetch(`/api/tickets/${ticket.id}/assignment`, {
-        method: "PATCH",
-        body: { technician_name: technician.trim() || null, technician_phone: phone.trim() || null, scheduled_for: inputToSlot(slot) },
-      }),
-    );
+    onSubmit({ technician_name: technician.trim() || null, technician_phone: phone.trim() || null, scheduled_for: inputToSlot(slot) });
   }
 
   return (
-    <FormSection title="Intervention">
-      <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <Dialog title={title} description="Un brouillon de message est préparé pour le locataire." onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
         <Field label="Technicien">
-          <input value={technician} onChange={(e) => setTechnician(e.target.value)} maxLength={100} className={inputClass} />
+          <input required={required} value={technician} onChange={(e) => setTechnician(e.target.value)} maxLength={100} className={inputClass} />
         </Field>
-        <Field label="Téléphone">
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} className={inputClass} />
+        <Field label="Téléphone (facultatif)">
+          <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} className={inputClass} />
         </Field>
-        <Field label="Créneau (heure du Maroc)">
-          <input type="datetime-local" value={slot} onChange={(e) => setSlot(e.target.value)} className={inputClass} />
+        <Field label="Date et heure" hint="Heure du Maroc.">
+          <input required={required} type="datetime-local" value={slot} onChange={(e) => setSlot(e.target.value)} className={inputClass} />
         </Field>
-        <div className="sm:col-span-3">
-          <button type="submit" disabled={busy} className={smallButtonClass}>
-            Enregistrer l&apos;intervention
-          </button>
-          <ErrorText message={error} />
-        </div>
+        <DialogActions label={label} busy={busy} error={error} onCancel={onClose} />
       </form>
-    </FormSection>
+    </Dialog>
   );
 }
 
-function SeverityForm({ ticket, onDone }: { ticket: Ticket; onDone: () => void }) {
-  const { error, busy, run } = useAction(onDone);
+// --- Gravité ---------------------------------------------------------------------------------
+
+function SeverityCard({ ticket, editable, onDone }: { ticket: Ticket; editable: boolean; onDone: () => void }) {
+  const toast = useToast();
+  const { busy, error, run } = useAction();
+  const [editing, setEditing] = useState(false);
   const [severity, setSeverity] = useState<Severity>(ticket.severity);
   const [reason, setReason] = useState("");
 
   function submit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    void run(() => apiFetch(`/api/tickets/${ticket.id}/severity`, { method: "PATCH", body: { severity, reason: reason.trim() } })).then(
-      (ok) => ok && setReason(""),
+    void run(
+      () => apiFetch(`/api/tickets/${ticket.id}/severity`, { method: "PATCH", body: { severity, reason: reason.trim() } }),
+      () => {
+        toast(`Gravité corrigée : ${SEVERITY_LABELS[severity].toLowerCase()}.`);
+        setEditing(false);
+        onDone();
+      },
     );
   }
 
   return (
-    <FormSection title="Corriger la gravité">
-      <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Field label="Gravité">
-          <select value={severity} onChange={(e) => setSeverity(e.target.value as Severity)} className={inputClass}>
-            {SEVERITIES.map((s) => (
-              <option key={s} value={s}>
-                {SEVERITY_LABELS[s]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <div className="sm:col-span-2">
-          <Field label="Raison">
-            <input required value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} className={inputClass} />
-          </Field>
-        </div>
-        <div className="sm:col-span-3">
-          <button type="submit" disabled={busy || severity === ticket.severity} className={smallButtonClass}>
-            Enregistrer la gravité
+    <Section
+      title="Gravité"
+      action={
+        editable && (
+          <button
+            type="button"
+            className={smallButtonClass}
+            aria-label="Corriger la gravité"
+            onClick={() => {
+              setSeverity(ticket.severity);
+              setReason("");
+              setEditing(true);
+            }}
+          >
+            Corriger
           </button>
-          <ErrorText message={error} />
-        </div>
-      </form>
-    </FormSection>
+        )
+      }
+    >
+      <SeverityBadge severity={ticket.severity} />
+      <p className="mt-2 text-sm text-slate-700">{severityReason(ticket.severity_rationale)}</p>
+      <p className="mt-2 text-xs text-slate-500">
+        Évaluée par : <SourceLabel source={ticket.severity_source} />
+      </p>
+
+      {editing && (
+        <Dialog title="Corriger la gravité" description="Le changement et sa raison restent dans l'historique." onClose={() => setEditing(false)}>
+          <form onSubmit={submit} className="space-y-4">
+            <Field label="Gravité">
+              <select value={severity} onChange={(e) => setSeverity(e.target.value as Severity)} className={inputClass}>
+                {SEVERITIES.map((s) => (
+                  <option key={s} value={s}>
+                    {SEVERITY_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Raison">
+              <input required value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} className={inputClass} />
+            </Field>
+            <DialogActions label="Enregistrer" busy={busy} disabled={severity === ticket.severity} error={error} onCancel={() => setEditing(false)} />
+          </form>
+        </Dialog>
+      )}
+    </Section>
   );
 }
 
-function NoteForm({ ticketId, onDone }: { ticketId: string; onDone: () => void }) {
-  const { error, busy, run } = useAction(onDone);
+// --- Historique et notes ------------------------------------------------------------------------
+
+function History({ ticketId, events, editable, onDone }: { ticketId: string; events: TicketEvent[]; editable: boolean; onDone: () => void }) {
+  const toast = useToast();
+  const { busy, error, run } = useAction();
+  const [adding, setAdding] = useState(false);
   const [note, setNote] = useState("");
 
   function submit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    void run(() => apiFetch(`/api/tickets/${ticketId}/notes`, { method: "POST", body: { note: note.trim() } })).then(
-      (ok) => ok && setNote(""),
+    void run(
+      () => apiFetch(`/api/tickets/${ticketId}/notes`, { method: "POST", body: { note: note.trim() } }),
+      () => {
+        toast("Note ajoutée.");
+        setNote("");
+        setAdding(false);
+        onDone();
+      },
     );
   }
 
   return (
-    <FormSection title="Ajouter une note">
-      <form onSubmit={submit}>
-        <textarea
-          required
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          maxLength={1000}
-          rows={2}
-          placeholder="Ex. Pièce commandée, arrivée prévue jeudi."
-          className={inputClass}
-        />
-        <p className="text-xs text-gray-500">La note est dans l&apos;historique, et un brouillon de message est préparé pour le locataire.</p>
-        <button type="submit" disabled={busy} className={`${smallButtonClass} mt-2`}>
-          Ajouter la note
-        </button>
-        <ErrorText message={error} />
-      </form>
-    </FormSection>
+    <Section
+      title="Historique"
+      action={
+        editable && (
+          <button type="button" className={smallButtonClass} onClick={() => setAdding(true)}>
+            Ajouter une note
+          </button>
+        )
+      }
+    >
+      <Timeline events={events} />
+      {adding && (
+        <Dialog title="Ajouter une note" description="Elle reste dans l'historique, et un brouillon de message est préparé pour le locataire." onClose={() => setAdding(false)}>
+          <form onSubmit={submit}>
+            <Field label="Note">
+              <textarea
+                required
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                maxLength={1000}
+                rows={4}
+                placeholder="Ex. Pièce commandée, arrivée prévue jeudi."
+                className={inputClass}
+              />
+            </Field>
+            <DialogActions label="Ajouter la note" busy={busy} error={error} onCancel={() => setAdding(false)} />
+          </form>
+        </Dialog>
+      )}
+    </Section>
   );
 }

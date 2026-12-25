@@ -1,118 +1,110 @@
 "use client";
 
 // /manage/tickets : les demandes visibles par l'appelant (filtrées par l'API : tout le parc pour l'ADMIN,
-// les biens affectés pour le MANAGER). Filtres par statut et gravité envoyés à l'API.
-// Ordre d'affichage : demandes à traiter d'abord (pas clôturées ni annulées), puis les plus graves, puis les plus récentes.
+// les biens affectés pour le MANAGER). La page charge la liste une fois, puis filtre dans le navigateur :
+// les vues affichent leur nombre et la recherche est immédiate. Vue et gravité sont gardées dans l'URL.
+// Ordre d'affichage : les plus graves d'abord, puis les plus récentes.
 
 import { useState } from "react";
-import Link from "next/link";
-import { CATEGORY_LABELS, SEVERITY_LABELS, TICKET_STATUS_LABELS, formatDateTime } from "@/lib/format";
-import { DONE_STATUSES, ticketPriority } from "@/lib/tickets";
+import { SEVERITY_LABELS, matches } from "@/lib/format";
+import { DONE_STATUSES, SEVERITIES, byPriority, isActive, needsScheduling } from "@/lib/tickets";
 import { useApi } from "@/lib/useApi";
-import type { Severity, Ticket, TicketStatus } from "@/lib/types";
-import {
-  Empty,
-  ErrorText,
-  Loading,
-  PageTitle,
-  SeverityBadge,
-  TicketStatusBadge,
-  tableClass,
-  tdClass,
-  thClass,
-  selectClass,
-} from "@/components/ui";
+import { useQueryParam } from "@/lib/useQueryParam";
+import type { Severity, Ticket } from "@/lib/types";
+import { TicketList } from "@/components/tickets";
+import { Empty, FilterTabs, LoadError, Loading, Page, PageHeader, SearchInput, cardClass, selectClass, smallButtonClass } from "@/components/ui";
 
-const STATUSES = Object.keys(TICKET_STATUS_LABELS) as TicketStatus[];
-const SEVERITIES = Object.keys(SEVERITY_LABELS) as Severity[];
+const VIEWS = ["active", "visit", "resolved", "done", "all"] as const;
+type View = (typeof VIEWS)[number];
+const VIEW_LABELS: Record<View, string> = {
+  active: "En cours",
+  visit: "Visites à planifier",
+  resolved: "Résolues, à clôturer",
+  done: "Terminées",
+  all: "Toutes",
+};
+const IN_VIEW: Record<View, (t: Ticket) => boolean> = {
+  active: isActive,
+  visit: needsScheduling,
+  resolved: (t) => t.status === "RESOLVED",
+  done: (t) => DONE_STATUSES.includes(t.status),
+  all: () => true,
+};
 
 export default function StaffTicketsPage() {
-  const [status, setStatus] = useState<TicketStatus | "">("");
-  const [severity, setSeverity] = useState<Severity | "">("");
-  const query = new URLSearchParams();
-  if (status) query.set("status", status);
-  if (severity) query.set("severity", severity);
-  const { data, error } = useApi<{ tickets: Ticket[] }>(`/api/tickets${query.size ? `?${query}` : ""}`);
+  const { data, error, reload } = useApi<{ tickets: Ticket[] }>("/api/tickets");
+  const [view, setView] = useQueryParam<View>("view", VIEWS, "active");
+  const [severity, setSeverity] = useQueryParam<Severity | "ALL">("severity", ["ALL", ...SEVERITIES], "ALL");
+  const [search, setSearch] = useState("");
 
-  // L'API renvoie les plus récentes d'abord ; le tri est stable, donc à priorité égale cet ordre est gardé.
-  const tickets = [...(data?.tickets ?? [])].sort((a, b) => ticketPriority(b) - ticketPriority(a));
+  // Les nombres des vues tiennent compte de la gravité et de la recherche : ils annoncent ce qu'un clic affichera.
+  const found = byPriority(data?.tickets ?? []).filter(
+    (t) =>
+      (severity === "ALL" || t.severity === severity) &&
+      matches(search, t.reference, t.title, t.tenant_name, t.property_name, t.unit_label),
+  );
+  const tickets = found.filter(IN_VIEW[view]);
+  const filtered = severity !== "ALL" || search.trim() !== "";
 
   return (
-    <main className="p-8">
-      <PageTitle>Demandes de maintenance</PageTitle>
+    <Page>
+      <PageHeader title="Demandes de maintenance" subtitle="Les plus graves en premier." />
+      <LoadError message={error} onRetry={reload} />
+      {!data && !error && <Loading rows={6} />}
+      {data && (
+        <>
+          <div className="mb-4 space-y-3">
+            <FilterTabs
+              label="Filtrer les demandes"
+              value={view}
+              onChange={setView}
+              options={VIEWS.map((v) => ({ value: v, label: VIEW_LABELS[v], count: found.filter(IN_VIEW[v]).length }))}
+            />
+            <div className="flex flex-wrap gap-2">
+              <SearchInput value={search} onChange={setSearch} placeholder="Problème, locataire, bien…" />
+              <select
+                aria-label="Gravité"
+                value={severity}
+                onChange={(e) => setSeverity(e.target.value as Severity | "ALL")}
+                className={`${selectClass} h-10`}
+              >
+                <option value="ALL">Toutes les gravités</option>
+                {SEVERITIES.map((s) => (
+                  <option key={s} value={s}>
+                    Gravité {SEVERITY_LABELS[s].toLowerCase()}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-gray-600">Statut :</span>
-        <select value={status} onChange={(e) => setStatus(e.target.value as TicketStatus | "")} className={selectClass}>
-          <option value="">Tous</option>
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {TICKET_STATUS_LABELS[s]}
-            </option>
-          ))}
-        </select>
-        <span className="ml-2 text-gray-600">Gravité :</span>
-        <select value={severity} onChange={(e) => setSeverity(e.target.value as Severity | "")} className={selectClass}>
-          <option value="">Toutes</option>
-          {SEVERITIES.map((s) => (
-            <option key={s} value={s}>
-              {SEVERITY_LABELS[s]}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <ErrorText message={error} />
-      {!data && !error && <Loading />}
-      {data && tickets.length === 0 && (
-        <div className="mt-4">
-          <Empty>Aucune demande.</Empty>
-        </div>
+          <div className={`${cardClass} overflow-hidden`}>
+            {tickets.length > 0 ? (
+              <TicketList tickets={tickets} basePath="/manage/tickets" staff />
+            ) : filtered ? (
+              <Empty
+                icon="search"
+                action={
+                  <button
+                    type="button"
+                    className={smallButtonClass}
+                    onClick={() => {
+                      setSearch("");
+                      setSeverity("ALL");
+                    }}
+                  >
+                    Effacer les filtres
+                  </button>
+                }
+              >
+                Aucune demande ne correspond à ces filtres.
+              </Empty>
+            ) : (
+              <Empty>{view === "all" ? "Aucune demande pour l'instant." : "Rien dans cette liste."}</Empty>
+            )}
+          </div>
+        </>
       )}
-      {tickets.length > 0 && (
-        <table className={`${tableClass} mt-4`}>
-          <thead>
-            <tr>
-              <th className={thClass}>Référence</th>
-              <th className={thClass}>Problème</th>
-              <th className={thClass}>Bien · logement</th>
-              <th className={thClass}>Locataire</th>
-              <th className={thClass}>Gravité</th>
-              <th className={thClass}>Statut</th>
-              <th className={thClass}>Créée le</th>
-            </tr>
-          </thead>
-          <tbody>
-            {tickets.map((t) => (
-              <tr key={t.id} className={t.severity === "URGENT" && !DONE_STATUSES.includes(t.status) ? "bg-red-50" : undefined}>
-                <td className={tdClass}>
-                  <Link href={`/manage/tickets/${t.id}`} className="font-medium underline">
-                    {t.reference}
-                  </Link>
-                </td>
-                <td className={tdClass}>
-                  {t.title}
-                  <div className="text-xs text-gray-500">
-                    {CATEGORY_LABELS[t.category]}
-                    {t.needs_visit && " · visite demandée"}
-                  </div>
-                </td>
-                <td className={tdClass}>
-                  {t.property_name} · {t.unit_label}
-                </td>
-                <td className={tdClass}>{t.tenant_name}</td>
-                <td className={tdClass}>
-                  <SeverityBadge severity={t.severity} />
-                </td>
-                <td className={tdClass}>
-                  <TicketStatusBadge status={t.status} />
-                </td>
-                <td className={tdClass}>{formatDateTime(t.created_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </main>
+    </Page>
   );
 }

@@ -54,8 +54,8 @@ export const RENT_STATUS_LABELS: Record<RentStatus, string> = {
 };
 
 export const RENT_STATUS_COLORS: Record<RentStatus, string> = {
-  UPCOMING: "bg-gray-100 text-gray-700",
-  DUE: "bg-blue-100 text-blue-800",
+  UPCOMING: "bg-slate-100 text-slate-700",
+  DUE: "bg-sky-100 text-sky-800",
   PARTIALLY_PAID: "bg-amber-100 text-amber-800",
   PAID: "bg-green-100 text-green-800",
   OVERDUE: "bg-red-100 text-red-800",
@@ -71,19 +71,6 @@ export function formatMonth(isoDate: string): string {
   return new Date(`${isoDate.slice(0, 10)}T12:00:00Z`).toLocaleDateString("fr-FR", {
     month: "long",
     year: "numeric",
-    timeZone: "UTC",
-  });
-}
-
-// Horodatage de l'API → « 07/12/2026 14:30 ». Affiché en UTC = heure du Maroc (UTC+0 depuis le
-// 20 septembre 2026), sans dépendre des données de fuseau du navigateur (même règle que l'API, PR #27).
-export function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("fr-FR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
     timeZone: "UTC",
   });
 }
