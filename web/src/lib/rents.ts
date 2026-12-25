@@ -75,19 +75,6 @@ export function formatMonth(isoDate: string): string {
   });
 }
 
-// Horodatage de l'API → « 07/12/2026 14:30 ». Affiché en UTC = heure du Maroc (UTC+0 depuis le
-// 20 septembre 2026), sans dépendre des données de fuseau du navigateur (même règle que l'API, PR #27).
-export function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("fr-FR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "UTC",
-  });
-}
-
 // Date du jour au Maroc (UTC+0) : « 2026-12-07 ». Mois en cours : « 2026-12 ».
 export function today(): string {
   return new Date().toISOString().slice(0, 10);

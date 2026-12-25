@@ -67,4 +67,71 @@
   input[type="checkbox"] {
     accent-color: var(--color-primary-700);
   }
+
+  /* Boutons : Tailwind 4 leur laisse le curseur flèche. */
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  /* Tableau de données. Sous 768 px, chaque ligne devient un bloc « libellé : valeur » (le libellé vient
+     de l'attribut data-label de la cellule) : plus de défilement horizontal sur téléphone.
+     Une cellule sans data-label (titre, bouton) prend toute la largeur. */
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 0.875rem;
+  }
+  .data-table th {
+    padding: 0.75rem 1.25rem;
+    background: var(--color-slate-50);
+    border-bottom: 1px solid var(--color-slate-200);
+    color: var(--color-slate-600);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.025em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .data-table td {
+    padding: 0.875rem 1.25rem;
+    vertical-align: middle;
+  }
+  .data-table tbody tr + tr {
+    border-top: 1px solid var(--color-slate-100);
+  }
+  .data-table tbody tr:hover {
+    background: var(--color-slate-50);
+  }
+
+  @media (width < 48rem) {
+    .data-table thead {
+      display: none;
+    }
+    .data-table,
+    .data-table tbody,
+    .data-table tr {
+      display: block;
+    }
+    .data-table tr {
+      padding: 0.875rem 1rem;
+    }
+    .data-table td {
+      display: block;
+      padding: 0.25rem 0;
+    }
+    .data-table td[data-label] {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+      text-align: right;
+    }
+    .data-table td[data-label]::before {
+      content: attr(data-label);
+      color: var(--color-slate-500);
+    }
+  }
 }
