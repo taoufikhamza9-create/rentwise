@@ -30,7 +30,9 @@ import {
   PageTitle,
   Section,
   SeverityBadge,
+  SourceLabel,
   TicketStatusBadge,
+  badgeClass,
   buttonClass,
   inputClass,
   smallButtonClass,
@@ -39,15 +41,13 @@ import {
 const SEVERITIES = Object.keys(SEVERITY_LABELS) as Severity[];
 const FINAL: TicketStatus[] = ["CLOSED", "CANCELLED"];
 
-const SOURCE_LABELS = { AI: "assistant IA", FALLBACK: "règles de secours", STAFF: "personnel" } as const;
-
 export default function StaffTicketPage() {
   const { id } = useParams<{ id: string }>();
   const { data, error, reload } = useApi<TicketDetail>(`/api/tickets/${id}`);
 
   if (error) {
     return (
-      <main className="p-8">
+      <main className="p-4 sm:p-8">
         <ErrorText message={error} />
         <BackLink />
       </main>
@@ -55,7 +55,7 @@ export default function StaffTicketPage() {
   }
   if (!data) {
     return (
-      <main className="p-8">
+      <main className="p-4 sm:p-8">
         <Loading />
       </main>
     );
@@ -67,9 +67,9 @@ export default function StaffTicketPage() {
   const published = updates.filter((u) => u.is_published);
 
   return (
-    <main className="max-w-4xl p-8">
+    <main className="max-w-4xl p-4 sm:p-8">
       <BackLink />
-      <p className="mt-4 text-sm text-gray-500">
+      <p className="mt-4 text-sm text-slate-500">
         {ticket.reference} · {CATEGORY_LABELS[ticket.category]}
         {ticket.location && ` · ${ticket.location}`} · créée le {formatDateTime(ticket.created_at)}
       </p>
@@ -77,15 +77,15 @@ export default function StaffTicketPage() {
       <div className="mt-2 flex flex-wrap gap-2">
         <TicketStatusBadge status={ticket.status} />
         <SeverityBadge severity={ticket.severity} />
-        {ticket.needs_visit && <span className="rounded bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-800">Visite demandée</span>}
+        {ticket.needs_visit && <span className={`${badgeClass} bg-amber-100 text-amber-800`}>Visite demandée</span>}
       </div>
-      <p className="mt-2 text-sm text-gray-600">
+      <p className="mt-2 text-sm text-slate-600">
         {ticket.tenant_name} · {ticket.property_name} · {ticket.unit_label}
       </p>
-      <p className="mt-3 whitespace-pre-line text-gray-700">{ticket.description}</p>
-      <p className="mt-3 text-sm text-gray-600">
+      <p className="mt-3 whitespace-pre-line text-slate-700">{ticket.description}</p>
+      <p className="mt-3 text-sm text-slate-600">
         <span className="font-medium">Gravité {SEVERITY_LABELS[ticket.severity].toLowerCase()}</span> (
-        {SOURCE_LABELS[ticket.severity_source]}) : {ticket.severity_rationale}
+        <SourceLabel source={ticket.severity_source} />) : {ticket.severity_rationale}
       </p>
 
       {allowed.length > 0 && <StatusActions ticket={ticket} allowed={allowed} onDone={reload} />}
@@ -99,10 +99,10 @@ export default function StaffTicketPage() {
             <Draft key={u.id} ticketId={ticket.id} update={u} onDone={reload} />
           ))}
           {published.map((u) => (
-            <div key={u.id} className="rounded border p-3">
+            <div key={u.id} className="rounded-lg border p-3">
               <p className="text-xs text-green-700">Publié le {u.published_at && formatDateTime(u.published_at)}</p>
               <p className="font-medium">{u.title}</p>
-              <p className="mt-1 whitespace-pre-line text-sm text-gray-700">{u.body}</p>
+              <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{u.body}</p>
             </div>
           ))}
         </div>
@@ -123,11 +123,11 @@ export default function StaffTicketPage() {
               </li>
             ))}
           </ol>
-          <p className="mt-2 text-sm text-gray-600">
+          <p className="mt-2 text-sm text-slate-600">
             {checklist.completed_at
               ? `Rendue le ${formatDateTime(checklist.completed_at)} : ${ticket.needs_visit ? "visite demandée" : "pas de visite"}.`
               : "Pas encore remplie par le locataire."}{" "}
-            Étapes proposées par : {SOURCE_LABELS[checklist.source]}.
+            Étapes proposées par : <SourceLabel source={checklist.source} />.
           </p>
         </Section>
       )}
@@ -136,8 +136,8 @@ export default function StaffTicketPage() {
         <ol className="space-y-2 text-sm">
           {events.map((e) => (
             <li key={e.id}>
-              <span className="text-gray-500">{formatDateTime(e.created_at)}</span> · {describeEvent(e)}
-              {e.actor_name && <span className="text-gray-500"> ({e.actor_name})</span>}
+              <span className="text-slate-500">{formatDateTime(e.created_at)}</span> · {describeEvent(e)}
+              {e.actor_name && <span className="text-slate-500"> ({e.actor_name})</span>}
             </li>
           ))}
         </ol>
@@ -230,7 +230,7 @@ function StatusActions({ ticket, allowed, onDone }: { ticket: Ticket; allowed: T
         ))}
       </div>
       {pending && (
-        <form onSubmit={submit} className="mt-3 grid max-w-2xl grid-cols-1 gap-3 rounded border p-3 sm:grid-cols-3">
+        <form onSubmit={submit} className="mt-3 grid max-w-2xl grid-cols-1 gap-3 rounded-lg border p-3 sm:grid-cols-3">
           {pending === "SCHEDULED" ? (
             <>
               <Field label="Technicien">
@@ -282,9 +282,9 @@ function Draft({ ticketId, update, onDone }: { ticketId: string; update: StatusU
     });
 
   return (
-    <div className="rounded border border-amber-300 bg-amber-50 p-3">
+    <div className="rounded-lg border border-amber-300 bg-amber-50 p-3">
       <p className="text-xs text-amber-800">
-        Brouillon ({SOURCE_LABELS[update.source]}), préparé le {formatDateTime(update.created_at)} : à relire avant de publier.
+        Brouillon (<SourceLabel source={update.source} />), préparé le {formatDateTime(update.created_at)} : à relire avant de publier.
       </p>
       <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} className={`${inputClass} mt-2 font-medium`} aria-label="Titre du message" />
       <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={500} rows={3} className={`${inputClass} mt-2`} aria-label="Message" />
@@ -420,7 +420,7 @@ function NoteForm({ ticketId, onDone }: { ticketId: string; onDone: () => void }
           placeholder="Ex. Pièce commandée, arrivée prévue jeudi."
           className={inputClass}
         />
-        <p className="text-xs text-gray-500">La note est dans l&apos;historique, et un brouillon de message est préparé pour le locataire.</p>
+        <p className="text-xs text-slate-500">La note est dans l&apos;historique, et un brouillon de message est préparé pour le locataire.</p>
         <button type="submit" disabled={busy} className={`${smallButtonClass} mt-2`}>
           Ajouter la note
         </button>

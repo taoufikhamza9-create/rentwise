@@ -92,7 +92,7 @@ export function NotificationsPage() {
   }
 
   return (
-    <main className="p-8">
+    <main className="p-4 sm:p-8">
       <div className="flex max-w-3xl items-center justify-between">
         <PageTitle>Notifications</PageTitle>
         {data && data.unread_count > 0 && (
@@ -115,14 +115,14 @@ export function NotificationsPage() {
               <button
                 type="button"
                 onClick={() => open(n)}
-                className={`block w-full px-4 py-3 text-left hover:bg-gray-50 ${n.read_at ? "text-gray-600" : "bg-blue-50"}`}
+                className={`block w-full px-4 py-3 text-left hover:bg-slate-50 ${n.read_at ? "text-slate-600" : "bg-primary-50"}`}
               >
                 <div className="flex items-center justify-between gap-4">
                   <span className={n.read_at ? "" : "font-semibold"}>
                     {n.type === "TICKET_URGENT" && <span className="mr-2 rounded bg-red-600 px-1.5 py-0.5 text-xs text-white">URGENT</span>}
                     {n.title}
                   </span>
-                  <span className="shrink-0 text-xs text-gray-500">{formatDateTime(n.created_at)}</span>
+                  <span className="shrink-0 text-xs text-slate-500">{formatDateTime(n.created_at)}</span>
                 </div>
                 <p className="mt-1 text-sm">{n.body}</p>
               </button>

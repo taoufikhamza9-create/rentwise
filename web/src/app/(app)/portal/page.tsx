@@ -10,7 +10,7 @@ export default function Page() {
   const { user } = useAuth();
   const firstName = user.full_name.split(" ")[0];
   return (
-    <main className="p-8">
+    <main className="p-4 sm:p-8">
       <PageTitle>Bonjour {firstName}</PageTitle>
       <p className="mt-1 text-slate-500">Que souhaitez-vous faire ?</p>
       <div className="mt-6 grid gap-4 sm:grid-cols-2">

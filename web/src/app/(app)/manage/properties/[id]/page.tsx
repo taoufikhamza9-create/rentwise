@@ -35,7 +35,7 @@ export default function PropertyPage() {
 
   if (error) {
     return (
-      <main className="p-8">
+      <main className="p-4 sm:p-8">
         <ErrorText message={error} />
         <Link href="/manage/properties" className="mt-4 inline-block underline">
           Retour aux biens
@@ -43,17 +43,17 @@ export default function PropertyPage() {
       </main>
     );
   }
-  if (!data) return <main className="p-8"><Loading /></main>;
+  if (!data) return <main className="p-4 sm:p-8"><Loading /></main>;
 
   const property = data.property;
   return (
-    <main className="p-8">
-      <Link href="/manage/properties" className="text-sm text-gray-600 underline">
+    <main className="p-4 sm:p-8">
+      <Link href="/manage/properties" className="text-sm text-slate-600 underline">
         ← Biens
       </Link>
       <div className="mt-2">
         <PageTitle>{property.name}</PageTitle>
-        <p className="text-gray-600">
+        <p className="text-slate-600">
           {property.address}, {property.city}
         </p>
       </div>
@@ -66,9 +66,9 @@ export default function PropertyPage() {
         ) : (
           <ul className="flex flex-wrap gap-2">
             {property.units.map((u) => (
-              <li key={u.id} className="rounded border px-3 py-1 text-sm">
+              <li key={u.id} className="rounded-lg border px-3 py-1 text-sm">
                 {u.label}
-                {u.floor !== null && <span className="text-gray-500"> · étage {u.floor}</span>}
+                {u.floor !== null && <span className="text-slate-500"> · étage {u.floor}</span>}
               </li>
             ))}
           </ul>
@@ -217,7 +217,7 @@ function Managers({ property, isAdmin, onChanged }: { property: PropertyDetail; 
           {property.managers.map((m) => (
             <li key={m.id} className="flex items-center gap-3 text-sm">
               <span>
-                {m.full_name} <span className="text-gray-500">({m.email})</span>
+                {m.full_name} <span className="text-slate-500">({m.email})</span>
               </span>
               {isAdmin && (
                 <button

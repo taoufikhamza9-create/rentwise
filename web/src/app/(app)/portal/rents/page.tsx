@@ -23,7 +23,7 @@ export default function MyRentsPage() {
   const overdue = rents.filter((r) => r.status === "OVERDUE");
 
   return (
-    <main className="p-8">
+    <main className="p-4 sm:p-8">
       <PageTitle>Mes loyers</PageTitle>
       <ErrorText message={error} />
       {!data && !error && <Loading />}
@@ -88,7 +88,7 @@ export default function MyRentsPage() {
                 </tr>
                 {openId === r.id && (
                   <tr>
-                    <td colSpan={7} className={`${tdClass} bg-gray-50`}>
+                    <td colSpan={7} className={`${tdClass} bg-slate-50`}>
                       <PaymentList rentPeriodId={r.id} />
                     </td>
                   </tr>

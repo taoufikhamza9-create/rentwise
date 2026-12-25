@@ -38,11 +38,11 @@ export default function StaffTicketsPage() {
   const tickets = [...(data?.tickets ?? [])].sort((a, b) => ticketPriority(b) - ticketPriority(a));
 
   return (
-    <main className="p-8">
+    <main className="p-4 sm:p-8">
       <PageTitle>Demandes de maintenance</PageTitle>
 
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-gray-600">Statut :</span>
+        <span className="text-slate-600">Statut :</span>
         <select value={status} onChange={(e) => setStatus(e.target.value as TicketStatus | "")} className={selectClass}>
           <option value="">Tous</option>
           {STATUSES.map((s) => (
@@ -51,7 +51,7 @@ export default function StaffTicketsPage() {
             </option>
           ))}
         </select>
-        <span className="ml-2 text-gray-600">Gravité :</span>
+        <span className="ml-2 text-slate-600">Gravité :</span>
         <select value={severity} onChange={(e) => setSeverity(e.target.value as Severity | "")} className={selectClass}>
           <option value="">Toutes</option>
           {SEVERITIES.map((s) => (
@@ -92,7 +92,7 @@ export default function StaffTicketsPage() {
                 </td>
                 <td className={tdClass}>
                   {t.title}
-                  <div className="text-xs text-gray-500">
+                  <div className="text-xs text-slate-500">
                     {CATEGORY_LABELS[t.category]}
                     {t.needs_visit && " · visite demandée"}
                   </div>

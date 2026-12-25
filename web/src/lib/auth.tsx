@@ -43,7 +43,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
 
   if (error) {
     return (
-      <div className="p-8">
+      <div className="p-4 sm:p-8">
         <p role="alert" className="text-red-600">
           {error}
         </p>

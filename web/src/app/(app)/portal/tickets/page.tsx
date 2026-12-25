@@ -34,7 +34,7 @@ export default function TenantTicketsPage() {
   const tickets = data?.tickets ?? [];
 
   return (
-    <main className="p-8">
+    <main className="p-4 sm:p-8">
       <PageTitle>Mes demandes</PageTitle>
       <NewTicket />
 
@@ -63,7 +63,7 @@ export default function TenantTicketsPage() {
                   </td>
                   <td className={tdClass}>
                     {t.title}
-                    <div className="text-xs text-gray-500">{CATEGORY_LABELS[t.category]}</div>
+                    <div className="text-xs text-slate-500">{CATEGORY_LABELS[t.category]}</div>
                   </td>
                   <td className={tdClass}>
                     <SeverityBadge severity={t.severity} />

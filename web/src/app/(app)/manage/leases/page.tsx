@@ -56,12 +56,12 @@ export default function LeasesPage() {
   }
 
   return (
-    <main className="p-8">
+    <main className="p-4 sm:p-8">
       <PageTitle>Baux</PageTitle>
       <ErrorText message={error} />
 
       <div className="mt-4 flex items-center gap-2 text-sm">
-        <span className="text-gray-600">Statut :</span>
+        <span className="text-slate-600">Statut :</span>
         <select value={filter} onChange={(e) => setFilter(e.target.value as LeaseStatus | "")} className={selectClass}>
           <option value="">Tous</option>
           {STATUSES.map((s) => (
@@ -99,7 +99,7 @@ export default function LeasesPage() {
                 </td>
                 <td className={tdClass}>
                   {formatMoney(l.monthly_rent)}
-                  <div className="text-xs text-gray-500">le {l.due_day} du mois</div>
+                  <div className="text-xs text-slate-500">le {l.due_day} du mois</div>
                 </td>
                 <td className={tdClass}>
                   <StatusBadge status={l.status} />

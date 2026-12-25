@@ -16,7 +16,7 @@ export default function MyLeasePage() {
   const history = leases.filter((l) => l !== current);
 
   return (
-    <main className="p-8">
+    <main className="p-4 sm:p-8">
       <PageTitle>Mon bail</PageTitle>
       <ErrorText message={error} />
       {!data && !error && <Loading />}
@@ -39,21 +39,21 @@ export default function MyLeasePage() {
             <p className="mt-2 text-sm text-amber-800">Ce bail est en attente de confirmation par la gestion.</p>
           )}
           <dl className="mt-4 grid grid-cols-2 gap-y-2 text-sm">
-            <dt className="text-gray-600">Période</dt>
+            <dt className="text-slate-600">Période</dt>
             <dd>
               du {formatDate(current.start_date)} au {formatDate(current.end_date)}
             </dd>
-            <dt className="text-gray-600">Loyer mensuel</dt>
+            <dt className="text-slate-600">Loyer mensuel</dt>
             <dd className="font-medium">{formatMoney(current.monthly_rent)}</dd>
-            <dt className="text-gray-600">Échéance</dt>
+            <dt className="text-slate-600">Échéance</dt>
             <dd>le {current.due_day} de chaque mois</dd>
-            <dt className="text-gray-600">Délai de grâce</dt>
+            <dt className="text-slate-600">Délai de grâce</dt>
             <dd>
               {current.grace_days} jour{current.grace_days > 1 ? "s" : ""}
             </dd>
             {current.notes && (
               <>
-                <dt className="text-gray-600">Notes</dt>
+                <dt className="text-slate-600">Notes</dt>
                 <dd>{current.notes}</dd>
               </>
             )}

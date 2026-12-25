@@ -34,7 +34,7 @@ export default function Page() {
   const firstName = user.full_name.split(" ")[0];
 
   return (
-    <main className="p-8">
+    <main className="p-4 sm:p-8">
       <PageTitle>Bonjour {firstName}</PageTitle>
       <p className="mt-1 text-slate-500">
         {user.role === "ADMIN" ? "Votre parc en un coup d'œil." : "Les biens qui vous sont confiés, en un coup d'œil."}

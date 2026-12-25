@@ -95,6 +95,17 @@ export async function login(email: string, password: string): Promise<User> {
   return user;
 }
 
+// Bouton « Tester la démo » : l'API ouvre le compte de démo du rôle choisi, sans mot de passe.
+// Refusé (404) si la démo n'est pas activée sur l'API (variable DEMO_LOGIN).
+export async function loginDemo(role: Role): Promise<User> {
+  const { token, user } = await apiFetch<{ token: string; user: User }>("/api/auth/demo", {
+    method: "POST",
+    body: { role },
+  });
+  setToken(token);
+  return user;
+}
+
 // Pas de route logout côté API : le JWT reste valide jusqu'à son expiration (8 h),
 // le front l'oublie simplement.
 export function logout(): void {

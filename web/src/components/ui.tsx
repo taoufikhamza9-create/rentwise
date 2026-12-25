@@ -2,23 +2,59 @@
 // Charte (globals.css) : fond gris très clair, cartes blanches, couleur principale « primary » pour les actions seulement.
 
 import type { ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   LEASE_STATUS_COLORS,
   LEASE_STATUS_LABELS,
   SEVERITY_COLORS,
   SEVERITY_LABELS,
+  SOURCE_LABELS,
   TICKET_STATUS_COLORS,
   TICKET_STATUS_LABELS,
 } from "@/lib/format";
-import type { LeaseStatus, Severity, TicketStatus } from "@/lib/types";
+import type { AiSource, LeaseStatus, Severity, TicketStatus } from "@/lib/types";
 
-// Logo : carré en couleur principale + nom. En-tête de l'application et page de connexion.
-export function Logo() {
+// Logo (charte graphique) : version sans slogan. « color » sur fond clair, « dark » sur fond sombre.
+// La largeur suit la hauteur (h-…) : le logo n'est jamais déformé. Largeur minimale de la charte : 120 px.
+export function Logo({ variant = "color", className = "h-7 sm:h-9" }: { variant?: "color" | "dark"; className?: string }) {
   return (
-    <span className="flex items-center gap-2">
-      <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary-700 text-sm font-bold text-white">R</span>
-      <span className="text-lg font-semibold tracking-tight text-slate-900">RentWise</span>
+    <Image
+      src={`/logo/rentwise-name-${variant}.svg`}
+      alt="RentWise"
+      width={175}
+      height={36}
+      loading="eager"
+      className={`w-auto shrink-0 ${className}`}
+    />
+  );
+}
+
+// Étoile du logo (le point du « i ») : dans la charte, elle représente l'aide de l'IA.
+export function AiStar({ className = "h-3 w-3" }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="690.23 59.48 28.43 28.44" fill="currentColor" className={`inline-block shrink-0 ${className}`}>
+      <path d="M704.44 59.48C706.15 68.14 710 71.99 718.66 73.7C710 75.41 706.15 79.26 704.44 87.92C702.73 79.26 698.88 75.41 690.23 73.7C698.88 71.99 702.73 68.14 704.44 59.48Z" />
+    </svg>
+  );
+}
+
+// Coche du logo : une demande traitée, un loyer payé, une tâche faite.
+export function BrandCheck({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="69 93 149.5 122" fill="currentColor" className={`inline-block shrink-0 ${className}`}>
+      <path d="M70.38 162.79 83.14 152.07Q85.18 150.35 86.9 152.4L108.98 178.7C133.33 149.83 168.33 114.33 215 94.17Q216.67 93.5 217.67 95Q218.67 96.67 217.17 97.67C185 118.83 143.33 167.33 113.91 211.99Q111.41 215.82 108.41 212.25L70.05 166.54Q68.33 164.5 70.38 162.79Z" />
+    </svg>
+  );
+}
+
+// Origine d'un texte (gravité, checklist, message). L'indigo et l'étoile signalent l'IA, et elle seule.
+export function SourceLabel({ source }: { source: AiSource }) {
+  if (source !== "AI") return <>{SOURCE_LABELS[source]}</>;
+  return (
+    <span className="whitespace-nowrap font-medium text-ai">
+      <AiStar className="mr-1 h-3 w-3 align-[-1px]" />
+      {SOURCE_LABELS.AI}
     </span>
   );
 }
@@ -52,7 +88,7 @@ export function ShortcutCard({
 }
 
 export function PageTitle({ children }: { children: ReactNode }) {
-  return <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{children}</h1>;
+  return <h1 className="text-2xl font-semibold tracking-tight text-brand">{children}</h1>;
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {

@@ -13,7 +13,7 @@ export function SubNav({
   const pathname = usePathname();
   return (
     <nav className="border-b border-slate-200 bg-white">
-      <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-8">
+      <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:px-8">
         {links.map((link) => {
           // Lien actif : la page elle-même, ou une page en dessous (sauf pour l'accueil).
           const active =

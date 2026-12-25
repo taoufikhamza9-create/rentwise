@@ -6,10 +6,9 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { AuthGuard, useAuth } from "@/lib/auth";
+import { ROLE_LABELS } from "@/lib/format";
 import { NotificationBell } from "@/components/Notifications";
 import { Logo, smallButtonClass } from "@/components/ui";
-
-const ROLE_LABELS = { ADMIN: "Bailleur", MANAGER: "Gestionnaire", TENANT: "Locataire" } as const;
 
 // « Amina El Idrissi » → « AE » : pastille de l'utilisateur dans l'en-tête.
 function initials(fullName: string): string {
@@ -25,11 +24,11 @@ function Header() {
   const { user, logout } = useAuth();
   return (
     <header className="border-b border-slate-200 bg-white">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-8 py-3">
-        <Link href="/" aria-label="Accueil">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 sm:gap-4 px-4 sm:px-8 py-3">
+        <Link href="/" aria-label="RentWise, accueil">
           <Logo />
         </Link>
-        <div className="flex items-center gap-3 text-sm">
+        <div className="flex items-center gap-1 text-sm sm:gap-3">
           <NotificationBell />
           <div className="hidden items-center gap-2 sm:flex">
             <span className="grid h-8 w-8 place-items-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">

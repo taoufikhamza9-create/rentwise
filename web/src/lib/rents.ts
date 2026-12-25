@@ -54,8 +54,8 @@ export const RENT_STATUS_LABELS: Record<RentStatus, string> = {
 };
 
 export const RENT_STATUS_COLORS: Record<RentStatus, string> = {
-  UPCOMING: "bg-gray-100 text-gray-700",
-  DUE: "bg-blue-100 text-blue-800",
+  UPCOMING: "bg-slate-100 text-slate-700",
+  DUE: "bg-sky-100 text-sky-800",
   PARTIALLY_PAID: "bg-amber-100 text-amber-800",
   PAID: "bg-green-100 text-green-800",
   OVERDUE: "bg-red-100 text-red-800",

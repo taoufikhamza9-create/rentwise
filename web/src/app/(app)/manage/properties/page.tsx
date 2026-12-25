@@ -27,7 +27,7 @@ export default function PropertiesPage() {
   const { data, error, reload } = useApi<{ properties: PropertySummary[] }>("/api/properties");
 
   return (
-    <main className="p-8">
+    <main className="p-4 sm:p-8">
       <PageTitle>Biens</PageTitle>
       <ErrorText message={error} />
 

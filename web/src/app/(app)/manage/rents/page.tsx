@@ -55,12 +55,12 @@ export default function RentsPage() {
   }
 
   return (
-    <main className="p-8">
+    <main className="p-4 sm:p-8">
       <PageTitle>Loyers</PageTitle>
       <ErrorText message={error} />
 
       <div className="mt-4 flex items-center gap-2 text-sm">
-        <span className="text-gray-600">Statut :</span>
+        <span className="text-slate-600">Statut :</span>
         <select value={filter} onChange={(e) => setFilter(e.target.value as RentStatus | "")} className={selectClass}>
           <option value="">Tous</option>
           {RENT_STATUSES.map((s) => (
@@ -114,9 +114,9 @@ export default function RentsPage() {
                 </tr>
                 {openId === r.id && (
                   <tr>
-                    <td colSpan={8} className={`${tdClass} bg-gray-50`}>
+                    <td colSpan={8} className={`${tdClass} bg-slate-50`}>
                       <PaymentList key={paymentsVersion} rentPeriodId={r.id} />
-                      {r.note && <p className="mt-2 text-sm text-gray-600">Note : {r.note}</p>}
+                      {r.note && <p className="mt-2 text-sm text-slate-600">Note : {r.note}</p>}
                       {remaining(r) > 0 && <PaymentForm rent={r} onPaid={paid} />}
                     </td>
                   </tr>
@@ -237,7 +237,7 @@ function CreateRentPeriod({ onCreated }: { onCreated: () => void }) {
 
   return (
     <Section title="Créer le loyer d'un mois">
-      <p className="mb-3 text-sm text-gray-600">Un mois à la fois, au plus le mois en cours.</p>
+      <p className="mb-3 text-sm text-slate-600">Un mois à la fois, au plus le mois en cours.</p>
       <ErrorText message={leases.error} />
       <form onSubmit={submit} className="grid max-w-3xl grid-cols-1 gap-3 sm:grid-cols-4">
         <div className="sm:col-span-2">

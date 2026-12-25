@@ -27,8 +27,8 @@ export function PaymentList({ rentPeriodId }: { rentPeriodId: string }) {
       {data.payments.map((p) => (
         <li key={p.id}>
           <span className="font-medium">{formatMoney(p.amount)}</span> payé le {formatDate(p.paid_on)}
-          {p.reference && <span className="text-gray-600"> · réf. {p.reference}</span>}
-          {p.note && <span className="text-gray-600"> · {p.note}</span>}
+          {p.reference && <span className="text-slate-600"> · réf. {p.reference}</span>}
+          {p.note && <span className="text-slate-600"> · {p.note}</span>}
         </li>
       ))}
     </ul>

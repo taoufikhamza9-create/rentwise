@@ -21,6 +21,7 @@ import {
   PageTitle,
   Section,
   SeverityBadge,
+  SourceLabel,
   TicketStatusBadge,
   buttonClass,
   smallButtonClass,
@@ -51,7 +52,7 @@ export default function TenantTicketPage() {
 
   if (error) {
     return (
-      <main className="p-8">
+      <main className="p-4 sm:p-8">
         <ErrorText message={error} />
         <BackLink />
       </main>
@@ -59,7 +60,7 @@ export default function TenantTicketPage() {
   }
   if (!data) {
     return (
-      <main className="p-8">
+      <main className="p-4 sm:p-8">
         <Loading />
       </main>
     );
@@ -71,9 +72,9 @@ export default function TenantTicketPage() {
   const canResolveAlone = allowed.includes("RESOLVED") && checklist?.completed_at && ticket.needs_visit === false;
 
   return (
-    <main className="max-w-3xl p-8">
+    <main className="max-w-3xl p-4 sm:p-8">
       <BackLink />
-      <p className="mt-4 text-sm text-gray-500">
+      <p className="mt-4 text-sm text-slate-500">
         {ticket.reference} · {CATEGORY_LABELS[ticket.category]}
         {ticket.location && ` · ${ticket.location}`} · créée le {formatDateTime(ticket.created_at)}
       </p>
@@ -82,10 +83,10 @@ export default function TenantTicketPage() {
         <TicketStatusBadge status={ticket.status} />
         <SeverityBadge severity={ticket.severity} />
       </div>
-      <p className="mt-3 whitespace-pre-line text-gray-700">{ticket.description}</p>
+      <p className="mt-3 whitespace-pre-line text-slate-700">{ticket.description}</p>
 
       {ticket.severity === "URGENT" && (
-        <div role="alert" className="mt-4 rounded border border-red-300 bg-red-50 p-3 text-red-900">
+        <div role="alert" className="mt-4 rounded-lg border border-red-300 bg-red-50 p-3 text-red-900">
           <p className="font-semibold">Danger possible : mettez-vous d&apos;abord en sécurité.</p>
           <p className="text-sm">
             En cas de danger immédiat, appelez les secours (15 ou 112, voir le bandeau en haut). Le gestionnaire a été
@@ -94,7 +95,7 @@ export default function TenantTicketPage() {
         </div>
       )}
 
-      <p className="mt-4 text-sm text-gray-600">
+      <p className="mt-4 text-sm text-slate-600">
         <span className="font-medium">Gravité {SEVERITY_LABELS[ticket.severity].toLowerCase()}</span> :{" "}
         {ticket.severity_rationale}
       </p>
@@ -152,10 +153,10 @@ export default function TenantTicketPage() {
         ) : (
           <ul className="space-y-3">
             {updates.map((u) => (
-              <li key={u.id} className="rounded border p-3">
+              <li key={u.id} className="rounded-lg border p-3">
                 <p className="font-medium">{u.title}</p>
-                <p className="mt-1 whitespace-pre-line text-sm text-gray-700">{u.body}</p>
-                {u.published_at && <p className="mt-1 text-xs text-gray-500">{formatDateTime(u.published_at)}</p>}
+                <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{u.body}</p>
+                {u.published_at && <p className="mt-1 text-xs text-slate-500">{formatDateTime(u.published_at)}</p>}
               </li>
             ))}
           </ul>
@@ -166,8 +167,8 @@ export default function TenantTicketPage() {
         <ol className="space-y-2 text-sm">
           {events.map((e) => (
             <li key={e.id}>
-              <span className="text-gray-500">{formatDateTime(e.created_at)}</span> · {describeEvent(e)}
-              {e.actor_name && <span className="text-gray-500"> ({e.actor_name})</span>}
+              <span className="text-slate-500">{formatDateTime(e.created_at)}</span> · {describeEvent(e)}
+              {e.actor_name && <span className="text-slate-500"> ({e.actor_name})</span>}
             </li>
           ))}
         </ol>
@@ -188,7 +189,7 @@ function BackLink() {
 function Visit({ technician, phone, scheduledFor }: { technician: string | null; phone: string | null; scheduledFor: string | null }) {
   if (!technician && !scheduledFor) return null;
   return (
-    <div className="mt-4 rounded border border-purple-200 bg-purple-50 p-3 text-sm">
+    <div className="mt-4 rounded-lg border border-primary-200 bg-primary-50 p-3 text-sm">
       <p className="font-semibold">Intervention prévue</p>
       {scheduledFor && <p>Le {formatDateTime(scheduledFor)}</p>}
       {technician && (
@@ -230,7 +231,7 @@ function Checklist({
 
   return (
     <Section title="Premières vérifications">
-      <div className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+      <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
         <span className="font-semibold">Sécurité : </span>
         {checklist.safety_warning}
       </div>
@@ -253,8 +254,14 @@ function Checklist({
           </li>
         ))}
       </ol>
-      <p className="mt-2 text-xs text-gray-500">
-        {checklist.source === "AI" ? "Étapes proposées par l'assistant IA." : "Étapes standard pour ce type de problème."}
+      <p className="mt-2 text-xs text-slate-500">
+        {checklist.source === "AI" ? (
+          <>
+            Étapes proposées par : <SourceLabel source="AI" />
+          </>
+        ) : (
+          "Étapes standard pour ce type de problème."
+        )}
       </p>
 
       {status === "OPEN" && canStart && (
@@ -275,7 +282,7 @@ function Checklist({
       )}
 
       {checklist.completed_at && (
-        <p className="mt-3 text-sm text-gray-700">
+        <p className="mt-3 text-sm text-slate-700">
           Vérifications terminées le {formatDateTime(checklist.completed_at)} :{" "}
           {needsVisit ? "visite demandée, le gestionnaire va la planifier." : "pas de visite demandée."}
         </p>
