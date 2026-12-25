@@ -17,6 +17,26 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-25 · Captures d'écran de l'application (PR #33) · P2
+
+**Objectif** : avoir des images à jour de la nouvelle interface pour l'oral et la documentation.
+
+**Ce qui a été fait** : 26 captures des trois rôles, 18 sur ordinateur et 8 sur téléphone. Elles suivent une même demande :
+signalée par le locataire, planifiée par le gestionnaire, puis message reçu par le locataire.
+
+**Fichiers touchés** : `docs/screenshots/desktop/`, `docs/screenshots/mobile/`.
+
+**Choix et justification (pour l'oral)**
+- *Base jetable remplie par les migrations et le seed* : uniquement des données fictives (loi 09-08), et la base de démo n'est pas modifiée.
+- *Vraies réponses de l'IA* : gravité, vérifications et message viennent de Groq, signalés par l'étoile indigo.
+
+**Comment tester** : ouvrir les images ; elles doivent correspondre aux pages de la branche.
+
+**Reste à faire** : refaire les captures si l'interface change. Groq a refusé un appel pendant les essais
+(`BadRequestError` sur `/ai/checklist`) : le repli a pris le relais, cause à chercher avant la démo.
+
+---
+
 ## 2026-12-25 · Refonte de l'interface et des parcours (PR #33) · P2
 
 **Objectif** : une interface cohérente avec la charte sur toutes les pages, et des parcours plus courts pour les trois rôles.
