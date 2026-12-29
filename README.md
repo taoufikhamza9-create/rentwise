@@ -35,7 +35,7 @@ npm test
 ```
 
 Bouton « Tester la démo » de la page de connexion : il faut `DEMO_LOGIN=true` côté API (`.env` en local, variables
-Railway en ligne) et les comptes créés par `npm run db:seed`. Sans cette variable, l'API refuse et la page l'indique.
+Vercel en ligne) et les comptes créés par `npm run db:seed`. Sans cette variable, l'API refuse et la page l'indique.
 
 ## Règles de travail
 

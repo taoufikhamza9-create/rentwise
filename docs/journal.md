@@ -17,6 +17,40 @@ Modèle d'entrée :
 
 ---
 
+## 2026-12-29 · API et Flask prêts pour Vercel (PR #34) · P1
+
+**Objectif** : l'offre Railway se termine. Héberger gratuitement l'API et le service IA sur Vercel, où est déjà le front.
+La base reste sur Neon : aucune donnée à déplacer.
+
+**Ce qui a été fait**
+- Vérifié : l'API n'a ni tâche planifiée, ni fichier écrit sur disque, ni travail lancé après la réponse.
+  Les appels à l'IA et le brouillon de message sont attendus (`await`) avant de répondre : rien n'est coupé par Vercel.
+- `api/src/app.ts` : `export default app`. Vercel charge ce fichier directement, sans `app.listen`.
+- `api/tsconfig.json` : `typeRoots`. Sans cette ligne, la construction Vercel échoue (« Cannot find type definition file for 'node' »).
+- `api/src/db.ts` : `attachDatabasePool(pool)` et connexions inactives fermées après 5 s.
+- Flask : aucun changement de code nécessaire (commentaire seulement).
+
+**Fichiers touchés** : `api/src/app.ts`, `api/src/db.ts`, `api/tsconfig.json`, `api/package.json`, commentaires dans `api/src/env.ts`,
+`api/src/index.ts`, `ai/app.py`, `.env.example`, et la structure dans `CLAUDE.md`.
+
+**Choix et justification (pour l'oral)**
+- *Pourquoi Vercel* : gratuit pour un projet non commercial, déjà utilisé pour le front, un seul hébergeur à gérer.
+- *Serverless* : l'API n'est plus un serveur allumé en permanence. Vercel la réveille à chaque requête et la met en pause ensuite.
+  Ça marche parce qu'elle est sans état : la session est dans le JWT et tout le reste dans PostgreSQL.
+- *Nouvelle dépendance `@vercel/functions`* : l'outil de Vercel pour fermer les connexions à la base avant la mise en pause.
+  Sans lui, une requête pourrait reprendre une connexion déjà coupée par Neon et répondre 500. Sans effet en local.
+- *`railway.json` et `Procfile` gardés* : Railway continue de marcher pendant la bascule. À supprimer après.
+
+**Comment tester**
+- `cd api; npm run build; npm test` : 113 tests, dont 46 sautés sans `TEST_DATABASE_URL`.
+- En ligne : `https://<projet-api>.vercel.app/health` → `{"status":"ok","db":"ok"}` ; `https://<projet-ai>.vercel.app/health` → `{"status":"ok"}`.
+- Créer un ticket : la gravité doit être marquée IA. « Règles » est normal si Flask vient d'être réveillé (délai de 8 s dépassé).
+
+**Reste à faire** : créer les deux projets Vercel (Root Directory `api` et `ai`), saisir les variables
+(dont `DEMO_LOGIN=true` pour le bouton « Tester la démo »), changer `NEXT_PUBLIC_API_URL` sur le front puis le redéployer, et supprimer les fichiers Railway une fois la bascule vérifiée.
+
+---
+
 ## 2026-12-25 · Captures d'écran de l'application (PR #33) · P2
 
 **Objectif** : avoir des images à jour de la nouvelle interface pour l'oral et la documentation.

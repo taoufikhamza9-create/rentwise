@@ -6,8 +6,8 @@ Trois rôles : ADMIN (bailleur), MANAGER (gestionnaire), TENANT (locataire).
 
 ## Structure
 - web/ : Next.js + TypeScript, App Router. Déployé sur Vercel.
-- api/ : Express + TypeScript. Source de vérité. Déployé sur Railway.
-- ai/  : Flask (Python). 3 routes : /ai/severity, /ai/checklist, /ai/status-update. Railway.
+- api/ : Express + TypeScript. Source de vérité. Déployé sur Vercel (projet à part, Root Directory : api).
+- ai/  : Flask (Python). 3 routes : /ai/severity, /ai/checklist, /ai/status-update. Vercel (projet à part, Root Directory : ai).
 - Base : PostgreSQL sur Neon. Schéma dans api/db/migrations/*.sql (SQL écrit à la main, paquet pg, pas d'ORM).
 
 ## Commandes
@@ -28,7 +28,7 @@ Trois rôles : ADMIN (bailleur), MANAGER (gestionnaire), TENANT (locataire).
 Tranchées par l'équipe. Ne pas les rediscuter ni proposer d'alternative sans qu'on le demande.
 1. Accès base : paquet `pg` + SQL écrit à la main. Pas de Prisma ni d'autre ORM.
    Requêtes paramétrées uniquement ($1, $2…), jamais de concaténation de chaînes.
-2. Session : JWT dans l'en-tête `Authorization: Bearer <token>` (front Vercel et API Railway sur deux domaines).
+2. Session : JWT dans l'en-tête `Authorization: Bearer <token>` (front et API sur deux domaines).
    Pas de cookie de session. Risque XSS assumé : jamais de dangerouslySetInnerHTML.
    Un seul jeton de 8 h (une journée de travail), stocké côté front, sans refresh token.
    En production : jeton de 15 min avec un refresh token en cookie httpOnly.

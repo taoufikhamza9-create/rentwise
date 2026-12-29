@@ -64,7 +64,7 @@ def ai_error(e):
 
 @app.before_request
 def require_internal_key():
-    # Only the API may call /ai/* routes. /health stays open for Railway.
+    # Only the API may call /ai/* routes. /health stays open for monitoring.
     if not request.path.startswith("/ai/"):
         return None
 
