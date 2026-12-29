@@ -17,7 +17,7 @@ Modèle d'entrée :
 
 ---
 
-## 2026-12-29 · API et Flask prêts pour Vercel (PR #NN) · P1
+## 2026-12-29 · API et Flask prêts pour Vercel (PR #34) · P1
 
 **Objectif** : l'offre Railway se termine. Héberger gratuitement l'API et le service IA sur Vercel, où est déjà le front.
 La base reste sur Neon : aucune donnée à déplacer.
