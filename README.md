@@ -34,6 +34,9 @@ npm run dev       # http://localhost:4000/health -> {"status":"ok","db":"ok"}
 npm test
 ```
 
+Bouton « Tester la démo » de la page de connexion : il faut `DEMO_LOGIN=true` côté API (`.env` en local, variables
+Railway en ligne) et les comptes créés par `npm run db:seed`. Sans cette variable, l'API refuse et la page l'indique.
+
 ## Règles de travail
 
 - `main` est protégée : on passe par une branche + Pull Request.
