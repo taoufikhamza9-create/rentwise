@@ -6,6 +6,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { Logo, smallButtonClass } from "@/components/ui";
 import { ApiError, apiFetch, getToken, logout, type Role, type User } from "./api";
 
 const AuthContext = createContext<{ user: User; logout: () => void } | null>(null);
@@ -43,22 +44,36 @@ export function AuthGuard({ children }: { children: ReactNode }) {
 
   if (error) {
     return (
-      <div className="p-8">
-        <p role="alert" className="text-red-600">
+      <Splash>
+        <p role="alert" className="text-slate-700">
           {error}
         </p>
-        <button type="button" onClick={retry} className="mt-4 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-50">
+        <button type="button" onClick={retry} className={`${smallButtonClass} h-10 px-4`}>
           Réessayer
         </button>
-      </div>
+      </Splash>
     );
   }
 
   if (!user) {
-    return <p className="animate-pulse p-8 text-sm text-slate-500">Chargement…</p>;
+    return (
+      <Splash>
+        <p className="animate-pulse text-sm text-slate-500">Chargement…</p>
+      </Splash>
+    );
   }
 
   return <AuthContext.Provider value={{ user, logout }}>{children}</AuthContext.Provider>;
+}
+
+// Écran d'attente avant de savoir qui est connecté : le logo, au centre.
+function Splash({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-6 p-8 text-center">
+      <Logo className="h-10" />
+      {children}
+    </div>
+  );
 }
 
 export function useAuth() {

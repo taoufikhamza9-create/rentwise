@@ -31,4 +31,7 @@ export const env = {
   // et utilise directement le repli par règles (source = 'FALLBACK'). Rien ne casse.
   aiServiceUrl: process.env.AI_SERVICE_URL?.replace(/\/+$/, "") || null,
   internalApiKey: process.env.INTERNAL_API_KEY || null,
+  // Bouton « Tester la démo » de la page de connexion (POST /api/auth/demo) : ouvre un compte de démo sans mot de passe.
+  // Fermé par défaut : seulement si DEMO_LOGIN vaut exactement "true", sur une base de données fictives.
+  demoLogin: process.env.DEMO_LOGIN === "true",
 };
