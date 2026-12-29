@@ -43,3 +43,7 @@ const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   res.status(500).json({ error: { code: "INTERNAL_ERROR", message: "Erreur interne" } });
 };
 app.use(errorHandler);
+
+// Vercel cherche un export par défaut dans ce fichier : il lance l'application lui-même,
+// sans passer par index.ts (app.listen ne sert qu'en local).
+export default app;

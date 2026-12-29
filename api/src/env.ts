@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 
 // En local : lit api/.env, sinon le .env à la racine du dépôt.
-// Sur Railway, les variables sont déjà dans process.env : aucun fichier à lire.
+// Sur Vercel, les variables sont déjà dans process.env : aucun fichier à lire.
 for (const file of [".env", "../.env"]) {
   if (existsSync(file)) {
     process.loadEnvFile(file);
